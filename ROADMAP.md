@@ -33,7 +33,7 @@
 - [x] Tema padrão `kmusic-clean.css` (remoção de bloat visual e banners promocionais) + `midnight-amoled.css` (exemplo opt-in).
 - [x] Ícone na bandeja (tray) com submenu dinâmico de temas, atalho para abrir `themes/` / `quick.css`, e opção "Close to Tray".
 - [x] Discord Rich Presence estritamente opt-in (`discord_rpc_enabled` + `discord_app_id` em `config.json`), lendo estado via `bridge.js` somente em `music.youtube.com`.
-- [ ] **Próximo passo prático:** Enviar para o GitHub (`git push -u origin master`), rodar `Checks` + `Windows build` e testar o `.exe` no Windows.
+- [ ] **Próximo passo prático:** CI #1 (`08fa0ff`) falhou em `cargo fmt --all --check`; ajuste de formatação aplicado nos 5 arquivos Rust (`config.rs`, `discord.rs`, `lib.rs`, `themes.rs`, `tray.rs`). Pronto para commit/push, reexecução de `Checks` + `Windows build` e teste do `.exe` no Windows.
 
 ---
 

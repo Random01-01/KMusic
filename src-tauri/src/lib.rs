@@ -24,11 +24,7 @@ pub struct AppState {
 }
 
 fn is_ytm_origin(webview: &Webview) -> bool {
-    webview
-        .url()
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h == "music.youtube.com"))
-        .unwrap_or(false)
+    webview.url().ok().and_then(|u| u.host_str().map(|h| h == "music.youtube.com")).unwrap_or(false)
 }
 
 #[tauri::command]
@@ -72,8 +68,7 @@ pub fn run() {
             themes::ensure_seeded(&config_dir);
             let cfg = config::load(&config_dir);
 
-            let discord =
-                DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
+            let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
 
             let watcher = match themes::start_watcher(app.handle().clone(), config_dir.clone()) {
                 Ok(w) => Some(w),

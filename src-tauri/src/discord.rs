@@ -155,11 +155,8 @@ impl Worker {
             .activity_type(activity::ActivityType::Listening)
             .details(truncate(&snap.title, MAX_FIELD_LEN));
 
-        let artist = if snap.artist.trim().is_empty() {
-            "YouTube Music"
-        } else {
-            snap.artist.trim()
-        };
+        let artist =
+            if snap.artist.trim().is_empty() { "YouTube Music" } else { snap.artist.trim() };
         act = act.state(truncate(artist, MAX_FIELD_LEN));
 
         if snap.duration_secs > 0.0 && snap.position_secs >= 0.0 {

@@ -142,10 +142,7 @@ pub fn reload_and_apply(app: &AppHandle) {
     apply_to_webview(app, &css);
 }
 
-pub fn start_watcher(
-    app: AppHandle,
-    config_dir: PathBuf,
-) -> notify::Result<RecommendedWatcher> {
+pub fn start_watcher(app: AppHandle, config_dir: PathBuf) -> notify::Result<RecommendedWatcher> {
     let tdir = themes_dir(&config_dir);
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
         let Ok(event) = res else {
@@ -172,8 +169,7 @@ mod tests {
 
     #[test]
     fn seed_list_and_bundle() {
-        let dir = std::env::temp_dir()
-            .join(format!("kmusic_themes_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kmusic_themes_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
 
         ensure_seeded(&dir);
@@ -181,10 +177,7 @@ mod tests {
         let listed = list_themes(&dir, &cfg);
 
         assert_eq!(listed.len(), 2);
-        assert_eq!(
-            listed[0],
-            ThemeEntry { filename: "kmusic-clean.css".into(), enabled: true }
-        );
+        assert_eq!(listed[0], ThemeEntry { filename: "kmusic-clean.css".into(), enabled: true });
         assert_eq!(
             listed[1],
             ThemeEntry { filename: "midnight-amoled.css".into(), enabled: false }

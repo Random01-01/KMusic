@@ -51,8 +51,7 @@ mod tests {
 
     #[test]
     fn defaults_and_round_trip() {
-        let dir = std::env::temp_dir()
-            .join(format!("kmusic_cfg_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kmusic_cfg_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
 
         let initial = load(&dir);

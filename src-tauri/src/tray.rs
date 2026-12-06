@@ -17,10 +17,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("KMusic")
         .on_menu_event(|app, event| handle_menu_event(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::DoubleClick {
-                button: MouseButton::Left,
-                ..
-            }
+            if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. }
             | TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
