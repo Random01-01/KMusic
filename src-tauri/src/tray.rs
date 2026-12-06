@@ -141,6 +141,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         cfg.discord_rpc_enabled,
         None::<&str>,
     )?;
+    let global_shortcuts = CheckMenuItem::with_id(
+        app,
+        "global_media_shortcuts",
+        "Global Media Shortcuts",
+        true,
+        cfg.global_media_shortcuts_enabled,
+        None::<&str>,
+    )?;
     let minimize_to_tray = CheckMenuItem::with_id(
         app,
         "minimize_to_tray",
@@ -159,6 +167,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
             &discord_rpc,
+            &global_shortcuts,
             &minimize_to_tray,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -202,6 +211,15 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             });
             if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
                 state.discord.configure(cfg.discord_rpc_enabled, cfg.discord_app_id);
+            }
+            refresh_menu(app);
+        }
+        "global_media_shortcuts" => {
+            let updated = crate::update_config(app, |cfg| {
+                cfg.global_media_shortcuts_enabled = !cfg.global_media_shortcuts_enabled;
+            });
+            if let Some(cfg) = updated {
+                crate::shortcuts::sync_enabled(app, cfg.global_media_shortcuts_enabled);
             }
             refresh_menu(app);
         }

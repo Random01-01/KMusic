@@ -1,6 +1,7 @@
 mod config;
 mod discord;
 mod presets;
+mod shortcuts;
 mod taskbar;
 mod themes;
 mod tray;
@@ -29,8 +30,7 @@ pub struct AppState {
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MediaAction {
     Previous,
     PlayPause,
@@ -38,7 +38,6 @@ pub(crate) enum MediaAction {
 }
 
 impl MediaAction {
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     fn as_str(self) -> &'static str {
         match self {
             Self::Previous => "prev",
@@ -48,7 +47,6 @@ impl MediaAction {
     }
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn dispatch_media_action(app: &AppHandle, action: MediaAction) {
     let Some(win) = app.get_webview_window("main") else {
         return;
@@ -423,6 +421,7 @@ pub fn run() {
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(shortcuts::build_plugin())
         .invoke_handler(tauri::generate_handler![
             kmusic_get_css,
             kmusic_update_media,
@@ -447,6 +446,7 @@ pub fn run() {
             let cfg = config::load(&config_dir);
 
             let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
+            let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
 
             let watcher = match themes::start_watcher(app.handle().clone(), config_dir.clone()) {
                 Ok(w) => Some(w),
@@ -482,6 +482,7 @@ pub fn run() {
                 .build()?;
 
             app.state::<AppState>().taskbar.attach(app.handle().clone(), &main_window);
+            shortcuts::sync_enabled(app.handle(), global_shortcuts_enabled);
 
             tray::init(app.handle())?;
             Ok(())
