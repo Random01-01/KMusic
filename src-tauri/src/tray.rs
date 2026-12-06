@@ -66,15 +66,23 @@ fn toggle_main(app: &AppHandle) {
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let (config_dir, cfg) = match app.try_state::<AppState>() {
+    let (config_dir, cfg, mini_player_active) = match app.try_state::<AppState>() {
         Some(state) => {
             let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
-            (state.config_dir.clone(), cfg)
+            (state.config_dir.clone(), cfg, state.mini_player.is_active())
         }
-        None => (std::path::PathBuf::new(), AppConfig::default()),
+        None => (std::path::PathBuf::new(), AppConfig::default(), false),
     };
 
     let show = MenuItem::with_id(app, "show", "Show / Hide KMusic", true, None::<&str>)?;
+    let mini_player = CheckMenuItem::with_id(
+        app,
+        "mini_player",
+        "Mini-Player (Always-on-Top)  Ctrl+Shift+M",
+        true,
+        mini_player_active,
+        None::<&str>,
+    )?;
 
     let open_themes_panel = MenuItem::with_id(
         app,
@@ -171,6 +179,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         app,
         &[
             &show,
+            &mini_player,
             &PredefinedMenuItem::separator(app)?,
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
@@ -187,6 +196,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         "show" => toggle_main(app),
+        "mini_player" => {
+            crate::mini_player::toggle(app);
+        }
         "quit" => app.exit(0),
         "open_themes_panel" => crate::open_themes_panel(app),
         "open_presets_panel" => crate::open_presets_panel(app),

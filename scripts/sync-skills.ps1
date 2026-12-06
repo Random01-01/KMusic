@@ -20,7 +20,7 @@ if (Test-Path $excludeFile) {
 
 $copied = @()
 Get-ChildItem -Path $Source -Directory | ForEach-Object {
-    if ($_.Name -eq "kmusic-workspace") {
+    if ($_.Name -eq "kmusic-workspace" -or $_.Name -eq "kmusic-continue") {
         return
     }
     $dest = Join-Path $targetSkills $_.Name

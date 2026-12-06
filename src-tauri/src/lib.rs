@@ -1,6 +1,7 @@
 mod adaptive;
 mod config;
 mod discord;
+mod mini_player;
 mod presets;
 mod shortcuts;
 mod taskbar;
@@ -18,6 +19,7 @@ use tauri_plugin_opener::OpenerExt;
 use adaptive::AdaptiveHandle;
 use config::AppConfig;
 use discord::{DiscordHandle, MediaSnapshot};
+use mini_player::MiniPlayerState;
 use taskbar::TaskbarHandle;
 use themes::{QuickCssState, ThemesPanelState};
 
@@ -29,6 +31,7 @@ pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub adaptive: AdaptiveHandle,
     pub discord: DiscordHandle,
+    pub mini_player: MiniPlayerState,
     pub taskbar: TaskbarHandle,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
 }
@@ -185,6 +188,25 @@ fn kmusic_get_adaptive_css(webview: Webview, state: State<'_, AppState>) -> Resu
         return Err("forbidden origin".into());
     }
     Ok(state.adaptive.current_css())
+}
+
+#[tauri::command]
+fn kmusic_get_mini_player_css(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(state.mini_player.current_css().to_string())
+}
+
+#[tauri::command]
+fn kmusic_toggle_mini_player(app: AppHandle, webview: Webview) -> Result<bool, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(mini_player::toggle(&app))
 }
 
 #[tauri::command]
@@ -455,6 +477,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             kmusic_get_css,
             kmusic_get_adaptive_css,
+            kmusic_get_mini_player_css,
+            kmusic_toggle_mini_player,
             kmusic_update_media,
             kmusic_open_themes_panel,
             kmusic_open_quick_css_editor,
@@ -494,6 +518,7 @@ pub fn run() {
                 config: Mutex::new(cfg),
                 adaptive,
                 discord,
+                mini_player: MiniPlayerState::default(),
                 taskbar: TaskbarHandle::new(),
                 _watcher: Mutex::new(watcher),
             });
@@ -503,8 +528,8 @@ pub fn run() {
 
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(ytm_url))
                 .title("KMusic")
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(680.0, 560.0)
+                .inner_size(mini_player::NORMAL_DEFAULT_WIDTH, mini_player::NORMAL_DEFAULT_HEIGHT)
+                .min_inner_size(mini_player::NORMAL_MIN_WIDTH, mini_player::NORMAL_MIN_HEIGHT)
                 .initialization_script(BRIDGE_JS)
                 .on_page_load(move |_win, payload| {
                     if matches!(payload.event(), PageLoadEvent::Finished)
@@ -514,6 +539,7 @@ pub fn run() {
                         if let Some(state) = app_handle.try_state::<AppState>() {
                             state.adaptive.reapply();
                         }
+                        mini_player::reapply(&app_handle);
                     }
                 })
                 .build()?;

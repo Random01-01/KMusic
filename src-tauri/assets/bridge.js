@@ -7,6 +7,7 @@
 
   const STYLE_ID = "kmusic-themes";
   const ADAPTIVE_STYLE_ID = "kmusic-adaptive";
+  const MINI_PLAYER_STYLE_ID = "kmusic-mini-player";
 
   function applyCss(css) {
     try {
@@ -16,9 +17,11 @@
         el = document.createElement("style");
         el.id = STYLE_ID;
         const container = document.head || document.documentElement;
-        const adaptiveEl = document.getElementById(ADAPTIVE_STYLE_ID);
-        if (adaptiveEl && adaptiveEl.parentNode === container) {
-          container.insertBefore(el, adaptiveEl);
+        const nextEl =
+          document.getElementById(ADAPTIVE_STYLE_ID) ||
+          document.getElementById(MINI_PLAYER_STYLE_ID);
+        if (nextEl && nextEl.parentNode === container) {
+          container.insertBefore(el, nextEl);
         } else {
           container.appendChild(el);
         }
@@ -47,7 +50,13 @@
       if (!el) {
         el = document.createElement("style");
         el.id = ADAPTIVE_STYLE_ID;
-        (document.head || document.documentElement).appendChild(el);
+        const container = document.head || document.documentElement;
+        const miniEl = document.getElementById(MINI_PLAYER_STYLE_ID);
+        if (miniEl && miniEl.parentNode === container) {
+          container.insertBefore(el, miniEl);
+        } else {
+          container.appendChild(el);
+        }
       }
       if (el.textContent !== text) {
         el.textContent = text;
@@ -58,6 +67,32 @@
   }
 
   window.__KMUSIC_APPLY_ADAPTIVE__ = applyAdaptiveCss;
+
+  function applyMiniPlayerCss(css) {
+    try {
+      const text = typeof css === "string" ? css : "";
+      const existing = document.getElementById(MINI_PLAYER_STYLE_ID);
+      if (!text) {
+        if (existing) {
+          existing.remove();
+        }
+        return;
+      }
+      let el = existing;
+      if (!el) {
+        el = document.createElement("style");
+        el.id = MINI_PLAYER_STYLE_ID;
+        (document.head || document.documentElement).appendChild(el);
+      }
+      if (el.textContent !== text) {
+        el.textContent = text;
+      }
+    } catch (_) {
+      // Never break YouTube Music UI
+    }
+  }
+
+  window.__KMUSIC_APPLY_MINI_PLAYER__ = applyMiniPlayerCss;
 
   function triggerMediaAction(action) {
     try {
@@ -125,6 +160,11 @@
         applyAdaptiveCss(css);
       }
     });
+    invokeTauri("kmusic_get_mini_player_css").then((css) => {
+      if (typeof css === "string") {
+        applyMiniPlayerCss(css);
+      }
+    });
   }
 
   if (document.readyState === "loading") {
@@ -151,6 +191,10 @@
         event.preventDefault();
         event.stopPropagation();
         invokeTauri("kmusic_open_quick_css_editor");
+      } else if (key === "m") {
+        event.preventDefault();
+        event.stopPropagation();
+        invokeTauri("kmusic_toggle_mini_player");
       }
     },
     true,
