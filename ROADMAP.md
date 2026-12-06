@@ -37,7 +37,7 @@
 
 ---
 
-## Fase 2 — Experiência de Temas estilo Vencord (In-App)
+## Fase 2 — Experiência de Temas estilo Vencord (Concluída)
 
 - [x] **Painel de Temas in-app (`Ctrl+Shift+T` ou janela auxiliar Tauri):**
   - Listar temas de `themes/`, ligar/desligar com um clique, reordenar prioridade (ordem de cascata CSS via `theme_order` em `config.json`, drag-and-drop e botões `↑`/`↓`).
@@ -45,9 +45,11 @@
   - *Status:* implementado na Fase 2.1 (`f398f56`) e validado no CI verde do commit `272f876` (`Checks` run `47665387650`).
 - [x] **Editor de QuickCSS integrado (`Ctrl+Shift+Q` ou aba QuickCSS no Painel de Temas):**
   - Editor CSS embutido na janela local `"themes"` com realce de sintaxe O(n), numeração de linhas, `Tab`/`Shift+Tab`, `Ctrl+S`, preview ao vivo com debounce na WebView2 oficial, salvamento atômico (`512 KiB` max) e restauração automática ao fechar sem salvar.
-  - *Status:* implementado na Fase 2.2 (`e9ca839`), com `Checks` 100% verde (`Format check`, `Unit tests` e `Clippy`) no commit `272f876` (run `47665387650`); próximo passo: **Presets modulares de remoção de bloat** (Fase 2.3).
-- [ ] **Presets modulares de remoção de bloat:**
-  - Toggles independentes (ex.: ocultar Shorts/Samples, ocultar barra de pesquisa expandida, compactar barra lateral, ocultar selos de upgrade).
+  - *Status:* implementado na Fase 2.2 (`e9ca839`), com `Checks` 100% verde (`Format check`, `Unit tests` e `Clippy`) no commit `272f876` (run `47665387650`).
+- [x] **Presets modulares de remoção de bloat (`Bloat Presets` no Painel de Temas / bandeja):**
+  - 8 toggles independentes somente em CSS (`src-tauri/src/presets.rs`), persistidos em `enabled_presets` no `config.json` e aplicados entre os temas ativos e o `quick.css`: ocultar prompts de upgrade/Premium (ativo por padrão), ocultar Shorts/Samples, compactar barra lateral, compactar barra de pesquisa, ocultar Podcasts, ocultar chips de humor da Home, ocultar botão Cast e ocultar alternador Música/Vídeo.
+  - Aba dedicada **Bloat Presets** (`Ctrl+Shift+B` dentro da janela `"themes"` e atalho no tray), ações *Reset Defaults* / *Disable All* e comandos IPC (`kmusic_presets_toggle`, `kmusic_presets_reset`) restritos à janela `"themes"` com validação estrita por allowlist.
+  - *Status:* implementado na Fase 2.3 (`f57346c`) e validado 100% verde no CI (`Format check`, `Unit tests` e `Clippy`) no commit `b83fbdc` (`Checks` run `47666480682`); **Fase 2 concluída — próximo passo: Fase 3 (Integração Nativa com o Windows)**.
 
 ---
 
