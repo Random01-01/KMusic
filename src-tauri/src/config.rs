@@ -9,6 +9,7 @@ const CONFIG_FILE: &str = "config.json";
 #[serde(default)]
 pub struct AppConfig {
     pub enabled_themes: Vec<String>,
+    pub theme_order: Vec<String>,
     pub quick_css_enabled: bool,
     pub discord_rpc_enabled: bool,
     pub discord_app_id: String,
@@ -19,6 +20,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             enabled_themes: vec!["kmusic-clean.css".to_string()],
+            theme_order: Vec::new(),
             quick_css_enabled: true,
             discord_rpc_enabled: false,
             discord_app_id: String::new(),
@@ -60,9 +62,11 @@ mod tests {
         assert!(initial.minimize_to_tray);
         assert!(initial.quick_css_enabled);
         assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
+        assert!(initial.theme_order.is_empty());
 
         let custom = AppConfig {
             enabled_themes: vec!["midnight-amoled.css".to_string()],
+            theme_order: vec!["midnight-amoled.css".to_string(), "kmusic-clean.css".to_string()],
             quick_css_enabled: false,
             discord_rpc_enabled: true,
             discord_app_id: "1234567890".to_string(),
@@ -73,5 +77,13 @@ mod tests {
         assert_eq!(reloaded, custom);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backwards_compat_without_theme_order() {
+        let legacy = r#"{"enabled_themes":["kmusic-clean.css"],"quick_css_enabled":true}"#;
+        let parsed: AppConfig = serde_json::from_str(legacy).expect("parse legacy config");
+        assert!(parsed.theme_order.is_empty());
+        assert_eq!(parsed.enabled_themes, vec!["kmusic-clean.css"]);
     }
 }

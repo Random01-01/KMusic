@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::AppConfig;
-use crate::{config, themes, AppState};
+use crate::{themes, AppState};
 
 const TRAY_ID: &str = "main";
 const THEME_PREFIX: &str = "theme:";
@@ -76,7 +76,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     let show = MenuItem::with_id(app, "show", "Show / Hide KMusic", true, None::<&str>)?;
 
-    let mut themes_sub = SubmenuBuilder::new(app, "Themes");
+    let open_themes_panel = MenuItem::with_id(
+        app,
+        "open_themes_panel",
+        "Manage Themes... (Ctrl+Shift+T)",
+        true,
+        None::<&str>,
+    )?;
+    let mut themes_sub = SubmenuBuilder::new(app, "Themes").item(&open_themes_panel).separator();
     let entries = themes::list_themes(&config_dir, &cfg);
     if entries.is_empty() {
         let empty = MenuItem::with_id(app, "no_themes", "(No .css themes)", false, None::<&str>)?;
@@ -84,14 +91,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     } else {
         for entry in entries {
             let id = format!("{THEME_PREFIX}{}", entry.filename);
-            let item = CheckMenuItem::with_id(
-                app,
-                id,
-                &entry.filename,
-                true,
-                entry.enabled,
-                None::<&str>,
-            )?;
+            let label = entry.metadata.name.as_deref().unwrap_or(&entry.filename);
+            let item = CheckMenuItem::with_id(app, id, label, true, entry.enabled, None::<&str>)?;
             themes_sub = themes_sub.item(&item);
         }
     }
@@ -156,6 +157,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         "show" => toggle_main(app),
         "quit" => app.exit(0),
+        "open_themes_panel" => crate::open_themes_panel(app),
         "open_themes" => {
             if let Some(state) = app.try_state::<AppState>() {
                 let path = themes::themes_dir(&state.config_dir);
@@ -171,14 +173,16 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "reload_themes" => {
             themes::reload_and_apply(app);
             refresh_menu(app);
+            themes::notify_panel_refresh(app);
         }
         "quick_css" => {
-            update_config(app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled);
+            crate::update_config(app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled);
             themes::reload_and_apply(app);
             refresh_menu(app);
+            themes::notify_panel_refresh(app);
         }
         "discord_rpc" => {
-            let updated = update_config(app, |cfg| {
+            let updated = crate::update_config(app, |cfg| {
                 cfg.discord_rpc_enabled = !cfg.discord_rpc_enabled;
             });
             if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
@@ -187,7 +191,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             refresh_menu(app);
         }
         "minimize_to_tray" => {
-            update_config(app, |cfg| cfg.minimize_to_tray = !cfg.minimize_to_tray);
+            crate::update_config(app, |cfg| cfg.minimize_to_tray = !cfg.minimize_to_tray);
             refresh_menu(app);
         }
         other => {
@@ -195,7 +199,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 if !themes::is_valid_theme_filename(filename) {
                     return;
                 }
-                update_config(app, |cfg| {
+                crate::update_config(app, |cfg| {
                     if let Some(pos) = cfg.enabled_themes.iter().position(|t| t == filename) {
                         cfg.enabled_themes.remove(pos);
                     } else {
@@ -204,20 +208,8 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 });
                 themes::reload_and_apply(app);
                 refresh_menu(app);
+                themes::notify_panel_refresh(app);
             }
         }
     }
-}
-
-fn update_config(app: &AppHandle, mutate: impl FnOnce(&mut AppConfig)) -> Option<AppConfig> {
-    let state = app.try_state::<AppState>()?;
-    let snapshot = {
-        let mut guard = state.config.lock().ok()?;
-        mutate(&mut guard);
-        guard.clone()
-    };
-    if let Err(e) = config::save(&state.config_dir, &snapshot) {
-        tracing::warn!(error = %e, "failed to save config.json");
-    }
-    Some(snapshot)
 }

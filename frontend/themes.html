@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost https://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none';"
+    />
+    <title>KMusic — Themes</title>
+    <link rel="stylesheet" href="themes.css" />
+    <script src="themes.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="panel-header">
+        <div class="header-title-group">
+          <div class="title-row">
+            <h1>Themes</h1>
+            <span id="active-count" class="count-pill">0 active</span>
+          </div>
+          <p class="subtitle">
+            CSS-only Vencord-style themes for YouTube Music. Press Ctrl+Shift+T anytime to open.
+          </p>
+        </div>
+        <div class="header-actions">
+          <button id="btn-reload" type="button" class="btn btn-secondary">Reload</button>
+          <button id="btn-open-folder" type="button" class="btn btn-primary">Open Folder</button>
+        </div>
+      </header>
+
+      <section class="quick-css-card" aria-label="QuickCSS">
+        <div class="quick-css-info">
+          <div class="quick-css-title-row">
+            <span class="card-title">QuickCSS</span>
+            <code class="file-chip">quick.css</code>
+          </div>
+          <p class="card-desc">
+            Personal CSS overrides applied last on top of all enabled themes.
+          </p>
+        </div>
+        <div class="quick-css-actions">
+          <button id="btn-edit-quick-css" type="button" class="btn btn-secondary">
+            Edit quick.css
+          </button>
+          <button
+            id="quick-css-toggle"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            aria-label="Toggle QuickCSS"
+            class="switch"
+          >
+            <span class="switch-thumb"></span>
+          </button>
+        </div>
+      </section>
+
+      <div class="toolbar">
+        <label class="search-wrap" for="search-input">
+          <input
+            id="search-input"
+            type="search"
+            class="search-input"
+            placeholder="Filter themes by name, author, or filename..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <p id="order-hint" class="order-hint">
+          Cascade order: applied top-to-bottom (lower themes override earlier ones).
+        </p>
+      </div>
+
+      <main class="list-container">
+        <ul id="theme-list" class="theme-list" aria-label="Installed themes"></ul>
+        <div id="empty-state" class="empty-state" hidden>
+          <p id="empty-title" class="empty-title">No themes found</p>
+          <p id="empty-desc" class="empty-desc">
+            Drop .css files into the themes folder to see them here.
+          </p>
+        </div>
+      </main>
+
+      <footer class="panel-footer">
+        <span id="status-text" role="status" aria-live="polite">Loading themes...</span>
+      </footer>
+    </div>
+  </body>
+</html>

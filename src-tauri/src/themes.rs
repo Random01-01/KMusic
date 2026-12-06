@@ -1,13 +1,21 @@
+use std::cmp::Ordering;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::config::AppConfig;
 use crate::{tray, AppState};
 
 pub const MAX_CSS_BYTES: usize = 512 * 1024;
+const MAX_HEADER_BYTES: usize = 8 * 1024;
+const MAX_META_SHORT_CHARS: usize = 80;
+const MAX_META_VERSION_CHARS: usize = 32;
+const MAX_META_DESC_CHARS: usize = 240;
+const MAX_REORDER_ITEMS: usize = 256;
 const THEMES_DIR_NAME: &str = "themes";
 const QUICK_CSS_NAME: &str = "quick.css";
 
@@ -15,10 +23,28 @@ const DEFAULT_CLEAN_CSS: &str = include_str!("../themes/kmusic-clean.css");
 const DEFAULT_AMOLED_CSS: &str = include_str!("../themes/midnight-amoled.css");
 const DEFAULT_QUICK_CSS: &str = "/* KMusic QuickCSS — edits apply live on save */\n";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ThemeMetadata {
+    pub name: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ThemeEntry {
     pub filename: String,
     pub enabled: bool,
+    pub size_bytes: u64,
+    pub oversized: bool,
+    pub metadata: ThemeMetadata,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ThemesPanelState {
+    pub themes: Vec<ThemeEntry>,
+    pub quick_css_enabled: bool,
+    pub max_css_bytes: usize,
 }
 
 pub fn themes_dir(config_dir: &Path) -> PathBuf {
@@ -57,7 +83,80 @@ fn seed_if_missing(path: &Path, content: &str) {
     }
 }
 
-pub fn list_themes(config_dir: &Path, cfg: &AppConfig) -> Vec<ThemeEntry> {
+fn sanitize_meta_value(raw: &str, max_chars: usize) -> Option<String> {
+    let mut out = String::new();
+    let mut prev_space = true;
+
+    for ch in raw.chars() {
+        if ch.is_whitespace() || ch.is_control() {
+            if !prev_space && out.chars().count() < max_chars {
+                out.push(' ');
+            }
+            prev_space = true;
+        } else {
+            if out.chars().count() >= max_chars {
+                break;
+            }
+            out.push(ch);
+            prev_space = false;
+        }
+    }
+
+    let trimmed = out.trim();
+    if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+}
+
+pub fn parse_metadata(css: &str) -> ThemeMetadata {
+    let trimmed = css.trim_start_matches('\u{feff}').trim_start();
+    let Some(rest) = trimmed.strip_prefix("/*") else {
+        return ThemeMetadata::default();
+    };
+    let Some(end_idx) = rest.find("*/") else {
+        return ThemeMetadata::default();
+    };
+
+    let header = &rest[..end_idx];
+    let mut meta = ThemeMetadata::default();
+
+    for raw_line in header.lines() {
+        let line = raw_line.trim_start().trim_start_matches('*').trim_start();
+        let Some(tag_rest) = line.strip_prefix('@') else {
+            continue;
+        };
+        let mut parts = tag_rest.splitn(2, char::is_whitespace);
+        let Some(tag) = parts.next() else {
+            continue;
+        };
+        let Some(value) = parts.next() else {
+            continue;
+        };
+
+        if tag.eq_ignore_ascii_case("name") && meta.name.is_none() {
+            meta.name = sanitize_meta_value(value, MAX_META_SHORT_CHARS);
+        } else if tag.eq_ignore_ascii_case("author") && meta.author.is_none() {
+            meta.author = sanitize_meta_value(value, MAX_META_SHORT_CHARS);
+        } else if tag.eq_ignore_ascii_case("description") && meta.description.is_none() {
+            meta.description = sanitize_meta_value(value, MAX_META_DESC_CHARS);
+        } else if tag.eq_ignore_ascii_case("version") && meta.version.is_none() {
+            meta.version = sanitize_meta_value(value, MAX_META_VERSION_CHARS);
+        }
+    }
+
+    meta
+}
+
+fn read_metadata_bounded(path: &Path) -> ThemeMetadata {
+    let Ok(file) = fs::File::open(path) else {
+        return ThemeMetadata::default();
+    };
+    let mut buf = Vec::new();
+    if file.take(MAX_HEADER_BYTES as u64).read_to_end(&mut buf).is_err() {
+        return ThemeMetadata::default();
+    }
+    parse_metadata(&String::from_utf8_lossy(&buf))
+}
+
+fn read_theme_filenames(config_dir: &Path) -> Vec<String> {
     let tdir = themes_dir(config_dir);
     let Ok(entries) = fs::read_dir(&tdir) else {
         return Vec::new();
@@ -77,17 +176,72 @@ pub fn list_themes(config_dir: &Path, cfg: &AppConfig) -> Vec<ThemeEntry> {
 
     files.sort_unstable();
     files
+}
+
+pub fn list_themes(config_dir: &Path, cfg: &AppConfig) -> Vec<ThemeEntry> {
+    let tdir = themes_dir(config_dir);
+    let mut files = read_theme_filenames(config_dir);
+
+    files.sort_by(|a, b| {
+        let pos_a = cfg.theme_order.iter().position(|t| t == a);
+        let pos_b = cfg.theme_order.iter().position(|t| t == b);
+        match (pos_a, pos_b) {
+            (Some(ia), Some(ib)) => ia.cmp(&ib).then_with(|| a.cmp(b)),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => a.cmp(b),
+        }
+    });
+
+    files
         .into_iter()
-        .map(|filename| ThemeEntry {
-            enabled: cfg.enabled_themes.iter().any(|t| t == &filename),
-            filename,
+        .map(|filename| {
+            let path = tdir.join(&filename);
+            let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            ThemeEntry {
+                enabled: cfg.enabled_themes.iter().any(|t| t == &filename),
+                oversized: size_bytes > MAX_CSS_BYTES as u64,
+                size_bytes,
+                metadata: read_metadata_bounded(&path),
+                filename,
+            }
         })
         .collect()
 }
 
+pub fn normalize_theme_order(config_dir: &Path, requested: &[String]) -> Vec<String> {
+    let available = read_theme_filenames(config_dir);
+    let mut out = Vec::with_capacity(available.len());
+
+    for name in requested.iter().take(MAX_REORDER_ITEMS) {
+        if is_valid_theme_filename(name)
+            && available.iter().any(|a| a == name)
+            && !out.iter().any(|o| o == name)
+        {
+            out.push(name.clone());
+        }
+    }
+
+    for name in available {
+        if !out.iter().any(|o| o == &name) {
+            out.push(name);
+        }
+    }
+
+    out
+}
+
+pub fn panel_state(config_dir: &Path, cfg: &AppConfig) -> ThemesPanelState {
+    ThemesPanelState {
+        themes: list_themes(config_dir, cfg),
+        quick_css_enabled: cfg.quick_css_enabled,
+        max_css_bytes: MAX_CSS_BYTES,
+    }
+}
+
 fn read_css_bounded(path: &Path) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() as usize > MAX_CSS_BYTES {
+    if !meta.is_file() || meta.len() > MAX_CSS_BYTES as u64 {
         tracing::warn!(path = %path.display(), size = meta.len(), "skipping oversized css file");
         return None;
     }
@@ -142,6 +296,15 @@ pub fn reload_and_apply(app: &AppHandle) {
     apply_to_webview(app, &css);
 }
 
+pub fn notify_panel_refresh(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("themes") else {
+        return;
+    };
+    if let Err(e) = win.eval("window.__KMUSIC_REFRESH_THEMES__?.();") {
+        tracing::debug!(error = %e, "failed to refresh themes panel window");
+    }
+}
+
 pub fn start_watcher(app: AppHandle, config_dir: PathBuf) -> notify::Result<RecommendedWatcher> {
     let tdir = themes_dir(&config_dir);
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
@@ -156,6 +319,7 @@ pub fn start_watcher(app: AppHandle, config_dir: PathBuf) -> notify::Result<Reco
         }
         reload_and_apply(&app);
         tray::refresh_menu(&app);
+        notify_panel_refresh(&app);
     })?;
 
     watcher.watch(&tdir, RecursiveMode::NonRecursive)?;
@@ -177,16 +341,81 @@ mod tests {
         let listed = list_themes(&dir, &cfg);
 
         assert_eq!(listed.len(), 2);
-        assert_eq!(listed[0], ThemeEntry { filename: "kmusic-clean.css".into(), enabled: true });
-        assert_eq!(
-            listed[1],
-            ThemeEntry { filename: "midnight-amoled.css".into(), enabled: false }
-        );
+        assert_eq!(listed[0].filename, "kmusic-clean.css");
+        assert!(listed[0].enabled);
+        assert!(!listed[0].oversized);
+        assert_eq!(listed[0].metadata.name.as_deref(), Some("KMusic Clean"));
+        assert!(listed[0].metadata.description.is_some());
+
+        assert_eq!(listed[1].filename, "midnight-amoled.css");
+        assert!(!listed[1].enabled);
+        assert!(!listed[1].oversized);
+        assert_eq!(listed[1].metadata.name.as_deref(), Some("Midnight AMOLED"));
 
         let bundle = build_css_bundle(&dir, &cfg);
         assert!(bundle.contains("/* theme: kmusic-clean.css */"));
         assert!(!bundle.contains("/* theme: midnight-amoled.css */"));
         assert!(bundle.contains("/* quick.css */"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_and_sanitizes_metadata() {
+        let css = concat!(
+            "\u{feff}/**\n",
+            " * @NAME  My\tCustom\x07 Theme \n",
+            " * @Author  Jane Doe\n",
+            " * @version 2.1.0\n",
+            " * @description  Line one\n",
+            " * @name IgnoredDuplicate\n",
+            " */\n",
+            "body { color: #fff; }",
+        );
+        let meta = parse_metadata(css);
+        assert_eq!(meta.name.as_deref(), Some("My Custom Theme"));
+        assert_eq!(meta.author.as_deref(), Some("Jane Doe"));
+        assert_eq!(meta.version.as_deref(), Some("2.1.0"));
+        assert_eq!(meta.description.as_deref(), Some("Line one"));
+
+        let long_name = format!("/* @name {} */", "a".repeat(120));
+        let capped = parse_metadata(&long_name);
+        assert_eq!(capped.name.as_ref().map(|s| s.chars().count()), Some(MAX_META_SHORT_CHARS));
+
+        assert_eq!(parse_metadata("body { color: red; }"), ThemeMetadata::default());
+    }
+
+    #[test]
+    fn respects_cascade_order_and_normalizes_reorder() {
+        let dir = std::env::temp_dir().join(format!("kmusic_order_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        ensure_seeded(&dir);
+        let cfg = AppConfig {
+            enabled_themes: vec!["kmusic-clean.css".into(), "midnight-amoled.css".into()],
+            theme_order: vec!["midnight-amoled.css".into(), "kmusic-clean.css".into()],
+            ..AppConfig::default()
+        };
+
+        let listed = list_themes(&dir, &cfg);
+        assert_eq!(listed[0].filename, "midnight-amoled.css");
+        assert_eq!(listed[1].filename, "kmusic-clean.css");
+
+        let bundle = build_css_bundle(&dir, &cfg);
+        let pos_amoled = bundle.find("/* theme: midnight-amoled.css */").expect("amoled marker");
+        let pos_clean = bundle.find("/* theme: kmusic-clean.css */").expect("clean marker");
+        assert!(pos_amoled < pos_clean);
+
+        let normalized = normalize_theme_order(
+            &dir,
+            &[
+                "../evil.css".into(),
+                "missing.css".into(),
+                "midnight-amoled.css".into(),
+                "midnight-amoled.css".into(),
+            ],
+        );
+        assert_eq!(normalized, vec!["midnight-amoled.css", "kmusic-clean.css"]);
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -33,15 +33,16 @@
 - [x] Tema padrão `kmusic-clean.css` (remoção de bloat visual e banners promocionais) + `midnight-amoled.css` (exemplo opt-in).
 - [x] Ícone na bandeja (tray) com submenu dinâmico de temas, atalho para abrir `themes/` / `quick.css`, e opção "Close to Tray".
 - [x] Discord Rich Presence estritamente opt-in (`discord_rpc_enabled` + `discord_app_id` em `config.json`), lendo estado via `bridge.js` somente em `music.youtube.com`.
-- [ ] **Próximo passo prático:** CI #1 (`08fa0ff`) falhou em `cargo fmt --all --check`; ajuste de formatação aplicado nos 5 arquivos Rust (`config.rs`, `discord.rs`, `lib.rs`, `themes.rs`, `tray.rs`). Pronto para commit/push, reexecução de `Checks` + `Windows build` e teste do `.exe` no Windows.
+- [x] **Próximo passo prático:** Concluído no commit `6dc8823` (`Checks` e `Windows build` verdes no GitHub Actions).
 
 ---
 
 ## Fase 2 — Experiência de Temas estilo Vencord (In-App)
 
-- [ ] **Painel de Temas in-app (`Ctrl+Shift+T` ou janela auxiliar Tauri):**
-  - Listar temas de `themes/`, ligar/desligar com um clique, reordenar prioridade (ordem de cascata CSS).
-  - Mostrar metadados opcionais do cabeçalho CSS (`/* @name ... @author ... @description ... */`), igual ao padrão Vencord/BetterDiscord.
+- [x] **Painel de Temas in-app (`Ctrl+Shift+T` ou janela auxiliar Tauri):**
+  - Listar temas de `themes/`, ligar/desligar com um clique, reordenar prioridade (ordem de cascata CSS via `theme_order` em `config.json`, drag-and-drop e botões `↑`/`↓`).
+  - Mostrar metadados opcionais do cabeçalho CSS (`/* @name ... @author ... @description ... @version ... */`), igual ao padrão Vencord/BetterDiscord.
+  - *Status:* implementado na Fase 2.1 (aguardando validação do CI; próximo passo após CI verde: testar janela de temas no Windows e iniciar o **Editor de QuickCSS integrado**).
 - [ ] **Editor de QuickCSS integrado:**
   - Janela leve com destaque de sintaxe e preview ao vivo enquanto digita.
 - [ ] **Presets modulares de remoção de bloat:**

@@ -8,10 +8,12 @@ use std::sync::Mutex;
 
 use notify::RecommendedWatcher;
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, State, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
 
 use config::AppConfig;
 use discord::{DiscordHandle, MediaSnapshot};
+use themes::ThemesPanelState;
 
 const YTM_URL: &str = "https://music.youtube.com/";
 const BRIDGE_JS: &str = include_str!("../assets/bridge.js");
@@ -23,8 +25,76 @@ pub struct AppState {
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
+fn is_ytm_url(url: &tauri::Url) -> bool {
+    url.scheme() == "https" && url.host_str() == Some("music.youtube.com")
+}
+
 fn is_ytm_origin(webview: &Webview) -> bool {
-    webview.url().ok().and_then(|u| u.host_str().map(|h| h == "music.youtube.com")).unwrap_or(false)
+    webview.label() == "main" && webview.url().ok().as_ref().is_some_and(is_ytm_url)
+}
+
+fn is_local_app_url(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => url.host_str() == Some("localhost"),
+        "http" | "https" => url.host_str() == Some("tauri.localhost"),
+        _ => false,
+    }
+}
+
+fn is_themes_window(webview: &Webview) -> bool {
+    webview.label() == "themes" && webview.url().ok().as_ref().is_some_and(is_local_app_url)
+}
+
+pub(crate) fn update_config(
+    app: &AppHandle,
+    mutate: impl FnOnce(&mut AppConfig),
+) -> Option<AppConfig> {
+    let state = app.try_state::<AppState>()?;
+    let snapshot = {
+        let mut guard = state.config.lock().ok()?;
+        mutate(&mut guard);
+        guard.clone()
+    };
+    if let Err(e) = config::save(&state.config_dir, &snapshot) {
+        tracing::warn!(error = %e, "failed to save config.json");
+    }
+    Some(snapshot)
+}
+
+pub(crate) fn open_themes_panel(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("themes") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        themes::notify_panel_refresh(app);
+        return;
+    }
+
+    let builder = WebviewWindowBuilder::new(app, "themes", WebviewUrl::App("themes.html".into()))
+        .title("KMusic — Themes")
+        .inner_size(640.0, 620.0)
+        .min_inner_size(460.0, 420.0)
+        .center()
+        .on_navigation(is_local_app_url);
+
+    if let Err(e) = builder.build() {
+        tracing::warn!(error = %e, "failed to open themes panel window");
+    }
+}
+
+fn current_panel_state(state: &State<'_, AppState>) -> ThemesPanelState {
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    themes::panel_state(&state.config_dir, &cfg)
+}
+
+fn sync_themes_everywhere(app: &AppHandle) {
+    themes::reload_and_apply(app);
+    tray::refresh_menu(app);
+}
+
+fn open_local_path(app: &AppHandle, path: &std::path::Path) -> Result<(), String> {
+    let target = path.to_string_lossy();
+    app.opener().open_path(target.as_ref(), None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -49,6 +119,133 @@ fn kmusic_update_media(
     Ok(())
 }
 
+#[tauri::command]
+fn kmusic_open_themes_panel(app: AppHandle, webview: Webview) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    open_themes_panel(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn kmusic_themes_get_state(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(current_panel_state(&state))
+}
+
+#[tauri::command]
+fn kmusic_themes_toggle(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    filename: String,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    if !themes::is_valid_theme_filename(&filename) {
+        return Err("invalid theme filename".into());
+    }
+    let currently_enabled = state
+        .config
+        .lock()
+        .map(|g| g.enabled_themes.iter().any(|t| t == &filename))
+        .unwrap_or(false);
+    if !currently_enabled && !themes::themes_dir(&state.config_dir).join(&filename).is_file() {
+        return Err("theme not found".into());
+    }
+
+    let updated = update_config(&app, |cfg| {
+        if let Some(pos) = cfg.enabled_themes.iter().position(|t| t == &filename) {
+            cfg.enabled_themes.remove(pos);
+        } else {
+            cfg.enabled_themes.push(filename);
+        }
+    })
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    sync_themes_everywhere(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
+fn kmusic_themes_reorder(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    order: Vec<String>,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let normalized = themes::normalize_theme_order(&state.config_dir, &order);
+    let updated = update_config(&app, |cfg| cfg.theme_order = normalized)
+        .ok_or_else(|| "app state unavailable".to_string())?;
+
+    sync_themes_everywhere(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
+fn kmusic_themes_toggle_quick_css(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let updated = update_config(&app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled)
+        .ok_or_else(|| "app state unavailable".to_string())?;
+
+    sync_themes_everywhere(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
+fn kmusic_themes_reload(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    sync_themes_everywhere(&app);
+    Ok(current_panel_state(&state))
+}
+
+#[tauri::command]
+fn kmusic_themes_open_folder(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    open_local_path(&app, &themes::themes_dir(&state.config_dir))
+}
+
+#[tauri::command]
+fn kmusic_themes_open_quick_css(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    themes::ensure_seeded(&state.config_dir);
+    open_local_path(&app, &themes::quick_css_path(&state.config_dir))
+}
+
 pub fn run() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -62,7 +259,18 @@ pub fn run() {
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![kmusic_get_css, kmusic_update_media])
+        .invoke_handler(tauri::generate_handler![
+            kmusic_get_css,
+            kmusic_update_media,
+            kmusic_open_themes_panel,
+            kmusic_themes_get_state,
+            kmusic_themes_toggle,
+            kmusic_themes_reorder,
+            kmusic_themes_toggle_quick_css,
+            kmusic_themes_reload,
+            kmusic_themes_open_folder,
+            kmusic_themes_open_quick_css,
+        ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             themes::ensure_seeded(&config_dir);
@@ -123,4 +331,28 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running KMusic");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_ytm_urls() {
+        assert!(is_ytm_url(&"https://music.youtube.com/".parse().unwrap()));
+        assert!(is_ytm_url(&"https://music.youtube.com/explore".parse().unwrap()));
+        assert!(!is_ytm_url(&"http://music.youtube.com/".parse().unwrap()));
+        assert!(!is_ytm_url(&"https://evil.com/".parse().unwrap()));
+        assert!(!is_ytm_url(&"https://music.youtube.com.evil.com/".parse().unwrap()));
+    }
+
+    #[test]
+    fn validates_local_app_urls() {
+        assert!(is_local_app_url(&"tauri://localhost/themes.html".parse().unwrap()));
+        assert!(is_local_app_url(&"http://tauri.localhost/themes.html".parse().unwrap()));
+        assert!(is_local_app_url(&"https://tauri.localhost/themes.html".parse().unwrap()));
+        assert!(!is_local_app_url(&"https://music.youtube.com/".parse().unwrap()));
+        assert!(!is_local_app_url(&"http://localhost/themes.html".parse().unwrap()));
+        assert!(!is_local_app_url(&"file:///etc/passwd".parse().unwrap()));
+    }
 }
