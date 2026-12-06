@@ -1127,9 +1127,11 @@ mod tests {
     #[test]
     fn builtin_themes_and_presets_are_clean_and_unchanged() {
         let clean = include_str!("../themes/kmusic-clean.css");
+        let daylight = include_str!("../themes/kmusic-daylight.css");
+        let limusic = include_str!("../themes/kmusic-limusic.css");
         let amoled = include_str!("../themes/midnight-amoled.css");
 
-        for css in [clean, amoled] {
+        for css in [clean, daylight, limusic, amoled] {
             let res = sanitize_css(css);
             assert_eq!(res.report.blocked_count, 0);
             assert_eq!(res.report.warning_count, 0);

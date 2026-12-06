@@ -23,6 +23,7 @@ const QUICK_CSS_NAME: &str = "quick.css";
 
 const DEFAULT_CLEAN_CSS: &str = include_str!("../themes/kmusic-clean.css");
 const DEFAULT_DAYLIGHT_CSS: &str = include_str!("../themes/kmusic-daylight.css");
+const DEFAULT_LIMUSIC_CSS: &str = include_str!("../themes/kmusic-limusic.css");
 const DEFAULT_AMOLED_CSS: &str = include_str!("../themes/midnight-amoled.css");
 const DEFAULT_QUICK_CSS: &str = "/* KMusic QuickCSS — edits apply live on save */\n";
 
@@ -89,6 +90,7 @@ pub fn ensure_seeded(config_dir: &Path) {
 
     seed_if_missing(&tdir.join("kmusic-clean.css"), DEFAULT_CLEAN_CSS);
     seed_if_missing(&tdir.join("kmusic-daylight.css"), DEFAULT_DAYLIGHT_CSS);
+    seed_if_missing(&tdir.join("kmusic-limusic.css"), DEFAULT_LIMUSIC_CSS);
     seed_if_missing(&tdir.join("midnight-amoled.css"), DEFAULT_AMOLED_CSS);
     seed_if_missing(&quick_css_path(config_dir), DEFAULT_QUICK_CSS);
 }
@@ -469,9 +471,9 @@ mod tests {
         let cfg = AppConfig::default();
         let listed = list_themes(&dir, &cfg);
 
-        assert_eq!(listed.len(), 3);
+        assert_eq!(listed.len(), 4);
         assert_eq!(listed[0].filename, "kmusic-clean.css");
-        assert!(listed[0].enabled);
+        assert!(!listed[0].enabled);
         assert!(!listed[0].oversized);
         assert_eq!(listed[0].metadata.name.as_deref(), Some("KMusic Clean"));
         assert!(listed[0].metadata.description.is_some());
@@ -481,13 +483,20 @@ mod tests {
         assert!(!listed[1].oversized);
         assert_eq!(listed[1].metadata.name.as_deref(), Some("KMusic Daylight"));
 
-        assert_eq!(listed[2].filename, "midnight-amoled.css");
-        assert!(!listed[2].enabled);
+        assert_eq!(listed[2].filename, "kmusic-limusic.css");
+        assert!(listed[2].enabled);
         assert!(!listed[2].oversized);
-        assert_eq!(listed[2].metadata.name.as_deref(), Some("Midnight AMOLED"));
+        assert_eq!(listed[2].metadata.name.as_deref(), Some("KMusic Limusic"));
+        assert!(listed[2].metadata.description.is_some());
+
+        assert_eq!(listed[3].filename, "midnight-amoled.css");
+        assert!(!listed[3].enabled);
+        assert!(!listed[3].oversized);
+        assert_eq!(listed[3].metadata.name.as_deref(), Some("Midnight AMOLED"));
 
         let bundle = build_css_bundle(&dir, &cfg);
-        assert!(bundle.contains("/* theme: kmusic-clean.css */"));
+        assert!(bundle.contains("/* theme: kmusic-limusic.css */"));
+        assert!(!bundle.contains("/* theme: kmusic-clean.css */"));
         assert!(!bundle.contains("/* theme: kmusic-daylight.css */"));
         assert!(!bundle.contains("/* theme: midnight-amoled.css */"));
         assert!(bundle.contains("/* quick.css */"));
@@ -552,7 +561,12 @@ mod tests {
         );
         assert_eq!(
             normalized,
-            vec!["midnight-amoled.css", "kmusic-clean.css", "kmusic-daylight.css"]
+            vec![
+                "midnight-amoled.css",
+                "kmusic-clean.css",
+                "kmusic-daylight.css",
+                "kmusic-limusic.css",
+            ]
         );
 
         let _ = fs::remove_dir_all(&dir);
@@ -605,7 +619,7 @@ mod tests {
         let cfg = AppConfig::default();
         let bundle = build_css_bundle(&dir, &cfg);
 
-        let pos_theme = bundle.find("/* theme: kmusic-clean.css */").expect("theme marker");
+        let pos_theme = bundle.find("/* theme: kmusic-limusic.css */").expect("theme marker");
         let pos_preset = bundle.find("/* preset: hide_upgrade_prompts */").expect("preset marker");
         let pos_quick = bundle.find("/* quick.css */").expect("quick marker");
         assert!(pos_theme < pos_preset);
@@ -668,5 +682,29 @@ mod tests {
         assert_eq!(preview_report.blocked_count, 1);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn limusic_theme_passes_sanitizer_metadata_and_layout_markers() {
+        let sanitized = css_sanitize::sanitize_css(DEFAULT_LIMUSIC_CSS);
+        assert_eq!(sanitized.report.blocked_count, 0);
+        assert_eq!(sanitized.report.warning_count, 0);
+        assert_eq!(sanitized.css, DEFAULT_LIMUSIC_CSS);
+
+        let meta = parse_metadata(DEFAULT_LIMUSIC_CSS);
+        assert_eq!(meta.name.as_deref(), Some("KMusic Limusic"));
+        assert!(meta.description.is_some());
+
+        for marker in [
+            "--kmusic-bg",
+            "--kmusic-sidebar",
+            "--kmusic-accent",
+            "--kmusic-accent-rgb",
+            "ytmusic-guide-renderer",
+            "ytmusic-responsive-header-renderer",
+            "ytmusic-responsive-list-item-renderer",
+        ] {
+            assert!(DEFAULT_LIMUSIC_CSS.contains(marker), "missing marker: {marker}");
+        }
     }
 }

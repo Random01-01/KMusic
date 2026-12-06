@@ -35,7 +35,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            enabled_themes: vec!["kmusic-clean.css".to_string()],
+            enabled_themes: vec!["kmusic-limusic.css".to_string()],
             theme_order: Vec::new(),
             enabled_presets: crate::presets::default_enabled_ids(),
             quick_css_enabled: true,
@@ -50,7 +50,7 @@ impl Default for AppConfig {
             theme_profiles_enabled: false,
             theme_profile_source: ProfileSource::System,
             light_profile_themes: vec!["kmusic-daylight.css".to_string()],
-            dark_profile_themes: vec!["kmusic-clean.css".to_string()],
+            dark_profile_themes: vec!["kmusic-limusic.css".to_string()],
             schedule_light_start_minutes: DEFAULT_LIGHT_START_MINUTES,
             schedule_dark_start_minutes: DEFAULT_DARK_START_MINUTES,
         }
@@ -95,12 +95,12 @@ mod tests {
         assert!(!initial.theme_profiles_enabled);
         assert_eq!(initial.theme_profile_source, ProfileSource::System);
         assert_eq!(initial.light_profile_themes, vec!["kmusic-daylight.css"]);
-        assert_eq!(initial.dark_profile_themes, vec!["kmusic-clean.css"]);
+        assert_eq!(initial.dark_profile_themes, vec!["kmusic-limusic.css"]);
         assert_eq!(initial.schedule_light_start_minutes, 420);
         assert_eq!(initial.schedule_dark_start_minutes, 1140);
         assert!(initial.minimize_to_tray);
         assert!(initial.quick_css_enabled);
-        assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
+        assert_eq!(initial.enabled_themes, vec!["kmusic-limusic.css"]);
         assert!(initial.theme_order.is_empty());
         assert_eq!(initial.enabled_presets, crate::presets::default_enabled_ids());
 

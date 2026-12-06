@@ -1,0 +1,347 @@
+/*
+ * @name KMusic Limusic
+ * @author KMusic
+ * @version 1.0.0
+ * @description Deep navy & lavender desktop aesthetic inspired by Limusic for YouTube Music.
+ */
+
+/* Hide promotional banners, upgrade prompts, and non-essential upsells */
+ytmusic-mealbar-promo-renderer,
+ytmusic-statement-banner-renderer,
+ytmusic-popup-container tp-yt-paper-dialog ytd-mealbar-promo-renderer,
+ytmusic-guide-entry-renderer:has(a[href*="premium"]),
+ytmusic-pivot-bar-item-renderer[tab-id="SPunlimited"] {
+  display: none !important;
+}
+
+/* Deep navy & lavender palette tokens (compatible with Adaptive Colors overrides) */
+:root,
+html[dark] {
+  --kmusic-bg: #0b111a;
+  --kmusic-surface: #101826;
+  --kmusic-surface-elevated: #162033;
+  --kmusic-sidebar: #080d14;
+  --kmusic-bar: rgba(8, 13, 20, 0.94);
+  --kmusic-border: rgba(255, 255, 255, 0.07);
+  --kmusic-accent: #9890ff;
+  --kmusic-accent-hover: #b4adff;
+  --kmusic-accent-rgb: 152, 144, 255;
+  --kmusic-text: #eef2ff;
+  --kmusic-text-muted: #8b97ad;
+  --kmusic-row-hover: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.09);
+  --kmusic-row-active: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.17);
+
+  --ytmusic-general-background-a: #0b111a !important;
+  --ytmusic-general-background-b: #101826 !important;
+  --ytmusic-general-background-c: #162033 !important;
+  --ytmusic-brand-background-solid: #080d14 !important;
+  --ytmusic-nav-bar: rgba(11, 17, 26, 0.86) !important;
+  --ytmusic-text-primary: #eef2ff !important;
+  --ytmusic-text-secondary: #8b97ad !important;
+  --yt-spec-text-primary: #eef2ff !important;
+  --yt-spec-text-secondary: #8b97ad !important;
+  --yt-spec-general-background-a: #0b111a !important;
+  --yt-spec-brand-background-solid: #080d14 !important;
+  --yt-spec-outline: rgba(255, 255, 255, 0.07) !important;
+  --yt-spec-10-percent-layer: rgba(255, 255, 255, 0.07) !important;
+  --yt-spec-badge-chip-background: #101826 !important;
+}
+
+/* Main canvas & subtle top ambient wash */
+html,
+body,
+ytmusic-app,
+#layout.ytmusic-app-layout {
+  background-color: var(--kmusic-bg) !important;
+  color: var(--kmusic-text) !important;
+}
+
+#layout.ytmusic-app-layout,
+ytmusic-browse-response,
+#browse-page {
+  background-image: radial-gradient(
+    ellipse at 50% -10%,
+    var(--kmusic-bg-tint, rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.08)) 0%,
+    transparent 65%
+  ) !important;
+}
+
+/* Translucent navy top navigation bar */
+ytmusic-nav-bar,
+#nav-bar-background {
+  background: rgba(11, 17, 26, 0.86) !important;
+  backdrop-filter: blur(16px) !important;
+  border-bottom: 1px solid var(--kmusic-border) !important;
+}
+
+/* Replace red YouTube Music logo image with clean KMusic wordmark */
+ytmusic-nav-bar a.ytmusic-logo picture,
+ytmusic-nav-bar a.ytmusic-logo img,
+ytmusic-nav-bar img.logo {
+  display: none !important;
+}
+
+ytmusic-nav-bar a.ytmusic-logo {
+  text-decoration: none !important;
+}
+
+ytmusic-nav-bar a.ytmusic-logo::after {
+  content: "KMusic";
+  color: var(--kmusic-text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  padding-left: 4px;
+}
+
+/* Sleek dark navy search pill with lavender focus ring */
+ytmusic-search-box .search-box.ytmusic-search-box {
+  background-color: var(--kmusic-surface) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 999px !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+ytmusic-search-box[opened] .search-box.ytmusic-search-box,
+ytmusic-search-box:focus-within .search-box.ytmusic-search-box {
+  border-color: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.45) !important;
+  box-shadow: 0 0 0 2px rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.16) !important;
+}
+
+ytmusic-search-box input.ytmusic-search-box {
+  color: var(--kmusic-text) !important;
+}
+
+/* Fixed clean sidebar (no !important on --ytmusic-guide-width so compact_sidebar works) */
+ytmusic-app-layout {
+  --ytmusic-guide-width: 232px;
+}
+
+#guide-wrapper.ytmusic-app-layout,
+ytmusic-guide-renderer,
+#mini-guide-background {
+  background-color: var(--kmusic-sidebar) !important;
+  border-right: 1px solid var(--kmusic-border) !important;
+}
+
+#divider.ytmusic-guide-renderer,
+ytmusic-guide-section-renderer {
+  border-color: var(--kmusic-border) !important;
+}
+
+ytmusic-guide-entry-renderer tp-yt-paper-item {
+  border-radius: 8px !important;
+  margin: 2px 10px !important;
+  min-height: 38px !important;
+  color: var(--kmusic-text-muted) !important;
+  transition: background-color 140ms ease, color 140ms ease !important;
+}
+
+ytmusic-guide-entry-renderer tp-yt-paper-item:hover {
+  background-color: var(--kmusic-row-hover) !important;
+  color: var(--kmusic-text) !important;
+}
+
+ytmusic-guide-entry-renderer[active] tp-yt-paper-item {
+  background-color: var(--kmusic-row-active) !important;
+  color: var(--kmusic-accent-hover) !important;
+}
+
+ytmusic-guide-entry-renderer[active] .guide-icon.ytmusic-guide-entry-renderer {
+  color: var(--kmusic-accent) !important;
+}
+
+ytmusic-guide-entry-renderer .title.ytmusic-guide-entry-renderer {
+  font-weight: 500 !important;
+}
+
+ytmusic-guide-entry-renderer .subtitle.ytmusic-guide-entry-renderer {
+  color: var(--kmusic-text-muted) !important;
+}
+
+ytmusic-guide-entry-renderer yt-img-shadow,
+ytmusic-guide-entry-renderer img {
+  border-radius: 6px !important;
+  overflow: hidden !important;
+}
+
+/* Styled + New Playlist button in sidebar */
+#new-playlist-button,
+ytmusic-guide-renderer yt-button-renderer button {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 10px !important;
+  color: var(--kmusic-text) !important;
+  transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+
+#new-playlist-button:hover,
+ytmusic-guide-renderer yt-button-renderer button:hover {
+  background-color: var(--kmusic-row-hover) !important;
+  border-color: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.35) !important;
+}
+
+/* Playlist / Album Header */
+ytmusic-responsive-header-renderer,
+ytmusic-detail-header-renderer,
+ytmusic-editable-playlist-detail-header-renderer {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.11) 0%,
+    rgba(16, 24, 38, 0.45) 55%,
+    var(--kmusic-bg) 100%
+  ) !important;
+  border-bottom: 1px solid var(--kmusic-border) !important;
+}
+
+ytmusic-responsive-header-renderer .thumbnail.ytmusic-responsive-header-renderer,
+ytmusic-detail-header-renderer .thumbnail.ytmusic-detail-header-renderer,
+ytmusic-editable-playlist-detail-header-renderer ytmusic-thumbnail-renderer {
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45) !important;
+}
+
+ytmusic-responsive-header-renderer .title,
+ytmusic-detail-header-renderer .title,
+ytmusic-editable-playlist-detail-header-renderer .title {
+  color: var(--kmusic-text) !important;
+  letter-spacing: -0.02em !important;
+}
+
+ytmusic-responsive-header-renderer .subtitle,
+ytmusic-responsive-header-renderer .second-subtitle-container,
+ytmusic-detail-header-renderer .subtitle,
+ytmusic-detail-header-renderer .second-subtitle-container {
+  color: var(--kmusic-text-muted) !important;
+}
+
+/* Lavender pill Play button */
+ytmusic-responsive-header-renderer yt-button-renderer button.yt-spec-button-shape-next--filled,
+ytmusic-detail-header-renderer #play-button button,
+yt-button-shape button.yt-spec-button-shape-next--filled,
+ytmusic-play-button-renderer#play-button {
+  background-color: var(--kmusic-accent) !important;
+  color: #0b111a !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+  transition: background-color 140ms ease, transform 140ms ease !important;
+}
+
+ytmusic-responsive-header-renderer yt-button-renderer button.yt-spec-button-shape-next--filled:hover,
+ytmusic-detail-header-renderer #play-button button:hover,
+yt-button-shape button.yt-spec-button-shape-next--filled:hover,
+ytmusic-play-button-renderer#play-button:hover {
+  background-color: var(--kmusic-accent-hover) !important;
+}
+
+ytmusic-responsive-header-renderer yt-button-renderer button:not(.yt-spec-button-shape-next--filled),
+ytmusic-detail-header-renderer yt-button-renderer button:not(.yt-spec-button-shape-next--filled) {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 999px !important;
+  color: var(--kmusic-text) !important;
+}
+
+/* Compact track rows with hover & active highlight */
+ytmusic-responsive-list-item-renderer {
+  border-radius: 8px !important;
+  padding: 6px 12px !important;
+  min-height: 52px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03) !important;
+  transition: background-color 120ms ease, box-shadow 120ms ease !important;
+}
+
+ytmusic-responsive-list-item-renderer ytmusic-thumbnail-renderer,
+ytmusic-responsive-list-item-renderer .thumbnail-overlay {
+  border-radius: 6px !important;
+  overflow: hidden !important;
+}
+
+ytmusic-responsive-list-item-renderer:hover {
+  background-color: var(--kmusic-row-hover) !important;
+}
+
+ytmusic-responsive-list-item-renderer[play-button-state="playing"],
+ytmusic-responsive-list-item-renderer[play-button-state="paused"],
+ytmusic-responsive-list-item-renderer[selected] {
+  background-color: var(--kmusic-row-active) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.28) !important;
+}
+
+ytmusic-responsive-list-item-renderer[play-button-state="playing"] .title,
+ytmusic-responsive-list-item-renderer[play-button-state="paused"] .title,
+ytmusic-responsive-list-item-renderer[selected] .title {
+  color: var(--kmusic-accent-hover) !important;
+}
+
+ytmusic-responsive-list-item-renderer .secondary-flex-columns,
+ytmusic-responsive-list-item-renderer .fixed-columns {
+  color: var(--kmusic-text-muted) !important;
+}
+
+/* Mood chips, browse cards, and elevated menus/dialogs */
+ytmusic-chip-cloud-chip-renderer a.ytmusic-chip-cloud-chip-renderer {
+  background-color: var(--kmusic-surface) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 999px !important;
+  color: var(--kmusic-text-muted) !important;
+}
+
+ytmusic-chip-cloud-chip-renderer[is-selected] a.ytmusic-chip-cloud-chip-renderer,
+ytmusic-chip-cloud-chip-renderer a.ytmusic-chip-cloud-chip-renderer:hover {
+  background-color: var(--kmusic-row-active) !important;
+  border-color: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.35) !important;
+  color: var(--kmusic-accent-hover) !important;
+}
+
+ytmusic-two-row-item-renderer ytmusic-thumbnail-renderer {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+
+tp-yt-paper-listbox,
+tp-yt-paper-dialog,
+ytmusic-menu-popup-renderer {
+  background-color: var(--kmusic-surface-elevated) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 10px !important;
+}
+
+/* Baseline translucent navy player bar & lavender progress/volume accents */
+ytmusic-player-bar {
+  background: var(--kmusic-bar) !important;
+  backdrop-filter: blur(20px) saturate(140%) !important;
+  border-top: 1px solid var(--kmusic-border) !important;
+  color: var(--kmusic-text) !important;
+}
+
+ytmusic-player-bar .thumbnail-image-wrapper,
+ytmusic-player-bar img.image {
+  border-radius: 6px !important;
+}
+
+#progress-bar.ytmusic-player-bar,
+#volume-slider.ytmusic-player-bar {
+  --paper-slider-active-color: var(--kmusic-accent) !important;
+  --paper-slider-knob-color: var(--kmusic-accent) !important;
+}
+
+/* Thin subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.42);
+}
