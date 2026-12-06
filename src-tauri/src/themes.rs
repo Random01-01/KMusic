@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::config::AppConfig;
+use crate::presets::{self, BloatPresetEntry};
 use crate::{tray, AppState};
 
 pub const MAX_CSS_BYTES: usize = 512 * 1024;
@@ -43,6 +44,7 @@ pub struct ThemeEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ThemesPanelState {
     pub themes: Vec<ThemeEntry>,
+    pub presets: Vec<BloatPresetEntry>,
     pub quick_css_enabled: bool,
     pub max_css_bytes: usize,
 }
@@ -247,6 +249,7 @@ pub fn normalize_theme_order(config_dir: &Path, requested: &[String]) -> Vec<Str
 pub fn panel_state(config_dir: &Path, cfg: &AppConfig) -> ThemesPanelState {
     ThemesPanelState {
         themes: list_themes(config_dir, cfg),
+        presets: presets::list_presets(cfg),
         quick_css_enabled: cfg.quick_css_enabled,
         max_css_bytes: MAX_CSS_BYTES,
     }
@@ -318,6 +321,11 @@ pub fn build_css_bundle_with_quick_css(
             out.push_str(&css);
             out.push('\n');
         }
+    }
+
+    let presets_css = presets::build_presets_css(cfg);
+    if !presets_css.is_empty() {
+        out.push_str(&presets_css);
     }
 
     if cfg.quick_css_enabled {
@@ -524,6 +532,28 @@ mod tests {
         let oversized_state = read_quick_css(&dir, &cfg);
         assert!(oversized_state.oversized);
         assert!(oversized_state.content.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn applies_presets_between_themes_and_quick_css() {
+        let dir = std::env::temp_dir().join(format!("kmusic_presets_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        ensure_seeded(&dir);
+        let cfg = AppConfig::default();
+        let bundle = build_css_bundle(&dir, &cfg);
+
+        let pos_theme = bundle.find("/* theme: kmusic-clean.css */").expect("theme marker");
+        let pos_preset = bundle.find("/* preset: hide_upgrade_prompts */").expect("preset marker");
+        let pos_quick = bundle.find("/* quick.css */").expect("quick marker");
+        assert!(pos_theme < pos_preset);
+        assert!(pos_preset < pos_quick);
+
+        let no_presets = AppConfig { enabled_presets: Vec::new(), ..cfg };
+        let without_presets = build_css_bundle(&dir, &no_presets);
+        assert!(!without_presets.contains("/* preset:"));
 
         let _ = fs::remove_dir_all(&dir);
     }

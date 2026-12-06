@@ -15,10 +15,16 @@
   const btnEditQuickCssEl = document.getElementById("btn-edit-quick-css");
 
   const tabThemesEl = document.getElementById("tab-themes");
+  const tabPresetsEl = document.getElementById("tab-presets");
+  const tabPresetsCountEl = document.getElementById("tab-presets-count");
   const tabQuickCssEl = document.getElementById("tab-quickcss");
   const tabDirtyDotEl = document.getElementById("tab-dirty-dot");
   const viewThemesEl = document.getElementById("view-themes");
+  const viewPresetsEl = document.getElementById("view-presets");
   const viewQuickCssEl = document.getElementById("view-quickcss");
+  const presetGroupsEl = document.getElementById("preset-groups");
+  const btnPresetsResetEl = document.getElementById("btn-presets-reset");
+  const btnPresetsClearEl = document.getElementById("btn-presets-clear");
 
   const editorQuickCssToggleEl = document.getElementById("editor-quick-css-toggle");
   const chkLivePreviewEl = document.getElementById("chk-live-preview");
@@ -39,9 +45,17 @@
   const MAX_HIGHLIGHT_CHARS = 120_000;
   const PREVIEW_DEBOUNCE_MS = 180;
   const utf8Encoder = new TextEncoder();
+  const PRESET_CATEGORY_ORDER = ["clutter", "navigation", "layout", "player"];
+  const PRESET_CATEGORY_LABELS = {
+    clutter: "Promos & Clutter",
+    navigation: "Navigation & Feeds",
+    layout: "Layout & Sidebar",
+    player: "Player & Controls",
+  };
 
   let panelState = {
     themes: [],
+    presets: [],
     quick_css_enabled: true,
     max_css_bytes: 512 * 1024,
   };
@@ -100,6 +114,10 @@
     const active = panelState.themes.filter((t) => t.enabled).length;
     const total = panelState.themes.length;
     activeCountEl.textContent = `${active} / ${total} active`;
+    const activePresets = Array.isArray(panelState.presets)
+      ? panelState.presets.filter((p) => p.enabled).length
+      : 0;
+    tabPresetsCountEl.textContent = String(activePresets);
     const checked = String(Boolean(panelState.quick_css_enabled));
     quickCssToggleEl.setAttribute("aria-checked", checked);
     editorQuickCssToggleEl.setAttribute("aria-checked", checked);
@@ -320,8 +338,131 @@
     return li;
   }
 
+  async function togglePreset(preset) {
+    const actionLabel = preset.enabled ? "Disabled" : "Enabled";
+    const next = await runAction(
+      "kmusic_presets_toggle",
+      { id: preset.id },
+      `${actionLabel} preset "${preset.name}".`,
+    );
+    if (next && chkLivePreviewEl.checked && isDirty() && panelState.quick_css_enabled) {
+      sendLivePreviewNow();
+    }
+  }
+
+  async function resetPresets(disableAll) {
+    const msg = disableAll ? "Disabled all bloat presets." : "Restored default bloat presets.";
+    const next = await runAction("kmusic_presets_reset", { disableAll }, msg);
+    if (next && chkLivePreviewEl.checked && isDirty() && panelState.quick_css_enabled) {
+      sendLivePreviewNow();
+    }
+  }
+
+  function createPresetCard(preset) {
+    const li = document.createElement("li");
+    li.className = preset.enabled ? "preset-card is-enabled" : "preset-card";
+
+    const body = document.createElement("div");
+    body.className = "preset-body";
+
+    const heading = document.createElement("div");
+    heading.className = "preset-heading";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "preset-name";
+    nameEl.textContent = preset.name;
+    heading.appendChild(nameEl);
+
+    if (preset.default_enabled) {
+      const defPill = document.createElement("span");
+      defPill.className = "pill pill-default";
+      defPill.textContent = "Default";
+      heading.appendChild(defPill);
+    }
+
+    const idChip = document.createElement("code");
+    idChip.className = "file-chip";
+    idChip.textContent = preset.id;
+    heading.appendChild(idChip);
+
+    body.appendChild(heading);
+
+    const descEl = document.createElement("p");
+    descEl.className = "preset-desc";
+    descEl.textContent = preset.description;
+    body.appendChild(descEl);
+
+    li.appendChild(body);
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "switch";
+    toggleBtn.setAttribute("role", "switch");
+    toggleBtn.setAttribute("aria-checked", String(Boolean(preset.enabled)));
+    toggleBtn.setAttribute("aria-label", `Toggle ${preset.name}`);
+    toggleBtn.addEventListener("click", () => togglePreset(preset));
+
+    const thumb = document.createElement("span");
+    thumb.className = "switch-thumb";
+    toggleBtn.appendChild(thumb);
+    li.appendChild(toggleBtn);
+
+    return li;
+  }
+
+  function renderPresets() {
+    presetGroupsEl.replaceChildren();
+    const presets = Array.isArray(panelState.presets) ? panelState.presets : [];
+    if (presets.length === 0) {
+      return;
+    }
+
+    const grouped = new Map();
+    for (const preset of presets) {
+      const cat = preset.category || "other";
+      if (!grouped.has(cat)) {
+        grouped.set(cat, []);
+      }
+      grouped.get(cat).push(preset);
+    }
+
+    const orderedCategories = [];
+    for (const cat of PRESET_CATEGORY_ORDER) {
+      if (grouped.has(cat)) {
+        orderedCategories.push(cat);
+      }
+    }
+    for (const cat of grouped.keys()) {
+      if (!orderedCategories.includes(cat)) {
+        orderedCategories.push(cat);
+      }
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const cat of orderedCategories) {
+      const groupEl = document.createElement("section");
+      groupEl.className = "preset-group";
+
+      const titleEl = document.createElement("h2");
+      titleEl.className = "preset-group-title";
+      titleEl.textContent = PRESET_CATEGORY_LABELS[cat] || cat;
+      groupEl.appendChild(titleEl);
+
+      const ul = document.createElement("ul");
+      ul.className = "preset-list";
+      for (const preset of grouped.get(cat)) {
+        ul.appendChild(createPresetCard(preset));
+      }
+      groupEl.appendChild(ul);
+      fragment.appendChild(groupEl);
+    }
+
+    presetGroupsEl.appendChild(fragment);
+  }
+
   function render() {
     updateSummary();
+    renderPresets();
     const query = searchInputEl.value.trim();
     const isFiltering = query.length > 0;
 
@@ -904,16 +1045,26 @@
   }
 
   function selectTab(tab) {
-    const nextTab = tab === "quickcss" ? "quickcss" : "themes";
+    let nextTab = "themes";
+    if (tab === "presets") {
+      nextTab = "presets";
+    } else if (tab === "quickcss") {
+      nextTab = "quickcss";
+    }
     activeTab = nextTab;
+
     const isThemes = nextTab === "themes";
+    const isPresets = nextTab === "presets";
+    const isQuickCss = nextTab === "quickcss";
 
     tabThemesEl.setAttribute("aria-selected", String(isThemes));
-    tabQuickCssEl.setAttribute("aria-selected", String(!isThemes));
+    tabPresetsEl.setAttribute("aria-selected", String(isPresets));
+    tabQuickCssEl.setAttribute("aria-selected", String(isQuickCss));
     viewThemesEl.hidden = !isThemes;
-    viewQuickCssEl.hidden = isThemes;
+    viewPresetsEl.hidden = !isPresets;
+    viewQuickCssEl.hidden = !isQuickCss;
 
-    if (!isThemes) {
+    if (isQuickCss) {
       window.requestAnimationFrame(() => {
         syncEditorScroll();
         quickCssInputEl.focus();
@@ -945,7 +1096,11 @@
   window.__KMUSIC_REFRESH_THEMES__ = refreshState;
 
   tabThemesEl.addEventListener("click", () => selectTab("themes"));
+  tabPresetsEl.addEventListener("click", () => selectTab("presets"));
   tabQuickCssEl.addEventListener("click", () => selectTab("quickcss"));
+
+  btnPresetsResetEl.addEventListener("click", () => resetPresets(false));
+  btnPresetsClearEl.addEventListener("click", () => resetPresets(true));
 
   searchInputEl.addEventListener("input", render);
   searchInputEl.addEventListener("keydown", (event) => {
@@ -1012,14 +1167,17 @@
     } else if (event.shiftKey && key === "t") {
       event.preventDefault();
       selectTab("themes");
+    } else if (event.shiftKey && key === "b") {
+      event.preventDefault();
+      selectTab("presets");
     } else if (event.shiftKey && key === "q") {
       event.preventDefault();
       selectTab("quickcss");
     }
   });
 
-  if (window.__KMUSIC_INITIAL_TAB__ === "quickcss") {
-    selectTab("quickcss");
+  if (window.__KMUSIC_INITIAL_TAB__ === "presets" || window.__KMUSIC_INITIAL_TAB__ === "quickcss") {
+    selectTab(window.__KMUSIC_INITIAL_TAB__);
   }
 
   refreshState();

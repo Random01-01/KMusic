@@ -1,5 +1,6 @@
 mod config;
 mod discord;
+mod presets;
 mod themes;
 mod tray;
 
@@ -61,26 +62,44 @@ pub(crate) fn update_config(
     Some(snapshot)
 }
 
+#[derive(Clone, Copy)]
+enum PanelTab {
+    Themes,
+    Presets,
+    QuickCss,
+}
+
+impl PanelTab {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Themes => "themes",
+            Self::Presets => "presets",
+            Self::QuickCss => "quickcss",
+        }
+    }
+}
+
 pub(crate) fn open_themes_panel(app: &AppHandle) {
-    open_themes_panel_tab(app, false);
+    open_themes_panel_tab(app, PanelTab::Themes);
+}
+
+pub(crate) fn open_presets_panel(app: &AppHandle) {
+    open_themes_panel_tab(app, PanelTab::Presets);
 }
 
 pub(crate) fn open_quick_css_editor(app: &AppHandle) {
-    open_themes_panel_tab(app, true);
+    open_themes_panel_tab(app, PanelTab::QuickCss);
 }
 
-fn open_themes_panel_tab(app: &AppHandle, is_quick_css: bool) {
+fn open_themes_panel_tab(app: &AppHandle, tab: PanelTab) {
+    let tab_name = tab.as_str();
     if let Some(win) = app.get_webview_window("themes") {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
         themes::notify_panel_refresh(app);
-        let js = if is_quick_css {
-            "window.__KMUSIC_SELECT_TAB__?.(\"quickcss\");"
-        } else {
-            "window.__KMUSIC_SELECT_TAB__?.(\"themes\");"
-        };
-        let _ = win.eval(js);
+        let js = format!("window.__KMUSIC_SELECT_TAB__?.(\"{tab_name}\");");
+        let _ = win.eval(&js);
         return;
     }
 
@@ -92,8 +111,9 @@ fn open_themes_panel_tab(app: &AppHandle, is_quick_css: bool) {
         .center()
         .on_navigation(is_local_app_url);
 
-    if is_quick_css {
-        builder = builder.initialization_script("window.__KMUSIC_INITIAL_TAB__ = \"quickcss\";");
+    if !matches!(tab, PanelTab::Themes) {
+        let script = format!("window.__KMUSIC_INITIAL_TAB__ = \"{tab_name}\";");
+        builder = builder.initialization_script(script);
     }
 
     if let Err(e) = builder.build() {
@@ -286,6 +306,52 @@ fn kmusic_themes_reload(
 }
 
 #[tauri::command]
+fn kmusic_presets_toggle(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    if !presets::is_valid_preset_id(&id) {
+        return Err("unknown preset id".into());
+    }
+
+    let updated = update_config(&app, |cfg| {
+        if let Some(pos) = cfg.enabled_presets.iter().position(|p| p == &id) {
+            cfg.enabled_presets.remove(pos);
+        } else {
+            cfg.enabled_presets.push(id);
+        }
+    })
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    sync_themes_everywhere(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
+fn kmusic_presets_reset(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    disable_all: bool,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+
+    let next_ids = if disable_all { Vec::new() } else { presets::default_enabled_ids() };
+    let updated = update_config(&app, |cfg| cfg.enabled_presets = next_ids)
+        .ok_or_else(|| "app state unavailable".to_string())?;
+
+    sync_themes_everywhere(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
 fn kmusic_themes_open_folder(
     app: AppHandle,
     webview: Webview,
@@ -333,6 +399,8 @@ pub fn run() {
             kmusic_themes_reorder,
             kmusic_themes_toggle_quick_css,
             kmusic_themes_reload,
+            kmusic_presets_toggle,
+            kmusic_presets_reset,
             kmusic_themes_open_folder,
             kmusic_themes_open_quick_css,
             kmusic_quick_css_get,

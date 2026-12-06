@@ -90,9 +90,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         None::<&str>,
     )?;
+    let open_presets_panel =
+        MenuItem::with_id(app, "open_presets_panel", "Bloat Presets...", true, None::<&str>)?;
     let mut themes_sub = SubmenuBuilder::new(app, "Themes")
         .item(&open_themes_panel)
         .item(&open_quick_css_editor)
+        .item(&open_presets_panel)
         .separator();
     let entries = themes::list_themes(&config_dir, &cfg);
     if entries.is_empty() {
@@ -168,6 +171,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "show" => toggle_main(app),
         "quit" => app.exit(0),
         "open_themes_panel" => crate::open_themes_panel(app),
+        "open_presets_panel" => crate::open_presets_panel(app),
         "open_quick_css_editor" => crate::open_quick_css_editor(app),
         "open_themes" => {
             if let Some(state) = app.try_state::<AppState>() {

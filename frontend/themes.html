@@ -20,7 +20,7 @@
             <span id="active-count" class="count-pill">0 active</span>
           </div>
           <p class="subtitle">
-            CSS-only Vencord-style themes. Press Ctrl+Shift+T (Themes) or Ctrl+Shift+Q (QuickCSS).
+            CSS-only themes, modular bloat presets, and QuickCSS. Ctrl+Shift+T (Themes) · Ctrl+Shift+Q (QuickCSS).
           </p>
         </div>
         <div class="header-actions">
@@ -39,6 +39,17 @@
           class="tab-btn"
         >
           Themes
+        </button>
+        <button
+          id="tab-presets"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="view-presets"
+          class="tab-btn"
+        >
+          <span>Bloat Presets</span>
+          <span id="tab-presets-count" class="tab-badge">0</span>
         </button>
         <button
           id="tab-quickcss"
@@ -106,6 +117,35 @@
             </p>
           </div>
         </main>
+      </section>
+
+      <section
+        id="view-presets"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-presets"
+        hidden
+      >
+        <div class="presets-toolbar">
+          <div class="presets-toolbar-info">
+            <span class="card-title">Modular Bloat Removal</span>
+            <p class="card-desc">
+              Modular CSS toggles applied after themes and before QuickCSS.
+            </p>
+          </div>
+          <div class="presets-toolbar-actions">
+            <button id="btn-presets-reset" type="button" class="btn btn-secondary">
+              Reset Defaults
+            </button>
+            <button id="btn-presets-clear" type="button" class="btn btn-secondary">
+              Disable All
+            </button>
+          </div>
+        </div>
+
+        <div class="list-container">
+          <div id="preset-groups" class="preset-groups" aria-label="Modular bloat presets"></div>
+        </div>
       </section>
 
       <section
