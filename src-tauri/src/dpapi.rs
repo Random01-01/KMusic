@@ -12,11 +12,14 @@ const MAX_SECRET_BYTES: usize = 16 * 1024;
 const MAX_ENCRYPTED_FILE_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct ScrobbleSecrets {
+    #[serde(default)]
     pub lastfm_api_key: String,
+    #[serde(default)]
     pub lastfm_api_secret: String,
+    #[serde(default)]
     pub lastfm_session_key: String,
+    #[serde(default)]
     pub listenbrainz_token: String,
 }
 
