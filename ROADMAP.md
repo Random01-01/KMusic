@@ -57,8 +57,10 @@
 
 - [x] **Controles na barra de tarefas (Thumbnail Toolbar):** botões Anterior / Play-Pause / Próxima direto na pré-visualização da janela do Windows.
   - Implementado em `src-tauri/src/taskbar.rs` via `ITaskbarList3` + subclassing Win32 (`windows = "0.61"`), com 3 botões (ícones RGBA 32×32 gerados em Rust puro), sincronização ao vivo de Play/Pause via `kmusic_update_media`, recuperação automática em `TaskbarButtonCreated` e despacho seguro ao DOM oficial de `music.youtube.com` em `bridge.js`.
-  - *Status:* implementado na Fase 3.1 (`26a33f0`) e validado 100% verde em `Checks` (`17cc549`, run `47667955821`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (`26a33f0`, run `47667575402`); próximo passo: **Atalhos globais de mídia (opt-in)** (Fase 3.2).
-- [ ] **Atalhos globais de mídia:** play/pause, próxima, anterior via `tauri-plugin-global-shortcut` (opt-in).
+  - *Status:* implementado na Fase 3.1 (`26a33f0`) e validado 100% verde em `Checks` (`17cc549`, run `47667955821`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (`26a33f0`, run `47667575402`).
+- [x] **Atalhos globais de mídia:** play/pause, próxima, anterior via `tauri-plugin-global-shortcut` (opt-in).
+  - Implementado em `src-tauri/src/shortcuts.rs` (`MediaTrackPrevious`, `MediaPlayPause`, `MediaTrackNext`) com flag opt-in `global_media_shortcuts_enabled: false` por padrão em `config.json`, toggle **Global Media Shortcuts** no tray (`src-tauri/src/tray.rs`) e zero capabilities expostas para WebViews.
+  - *Status:* implementado na Fase 3.2 (`74ecb24`) e validado 100% verde em `Checks` (run `47668876250`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47668876280`); próximo passo: **Cores adaptativas pela capa da música** (Fase 3.3).
 - [ ] **Cores adaptativas pela capa da música:** extrair paleta dominante da capa atual e injetar variáveis CSS (`--kmusic-accent`, `--kmusic-bg-tint`) na página.
 - [ ] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
 - [ ] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
