@@ -90,6 +90,9 @@
 
 ## Fase 5 — Sugestões e Polimento Extra
 
-- [ ] **Scrobbling opt-in:** Last.fm e ListenBrainz com credenciais locais criptografadas via Windows DPAPI.
+- [x] **Scrobbling opt-in:** Last.fm e ListenBrainz com credenciais locais criptografadas via Windows DPAPI.
+  - Implementado em `src-tauri/src/dpapi.rs` (`CryptProtectData` / `CryptUnprotectData` via `windows = "0.61"`, entropia dedicada, `scrobble-secrets.dpapi.json` com gravação atômica, `Drop` com zeroização de buffers e `Debug` redigido) e `src-tauri/src/scrobbler.rs` (cliente HTTPS `reqwest` sem cookies/redirects, MD5 RFC 1321 + assinatura `api_sig` Last.fm v2, payloads `playing_now` / `single` ListenBrainz v1 e `PlaybackTracker` com regra de 50% / 4 min e mínimo de 30s).
+  - Toggles estritamente opt-in (`lastfm_scrobbling_enabled: false`, `listenbrainz_scrobbling_enabled: false` em `config.rs` + verificação em `scripts/check-security-invariants.py`), aba dedicada **Scrobbling** (`Ctrl+Shift+S`) em `frontend/themes.*` com credenciais write-only, comandos `kmusic_scrobbler_*` restritos à janela `"themes"` em `lib.rs`, atalhos no tray (`tray.rs`) e limpeza em `session.rs`.
+  - *Status:* implementado na Fase 5.1 (`94fd97d`) e validado 100% verde em `Checks` (run `47686610749`: `JS syntax and security invariants`, `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47685910533`); próximo passo: **Modo Teatro / Letras em destaque** (Fase 5.2).
 - [ ] **Modo Teatro / Letras em destaque:** CSS focado para tela cheia / segunda tela.
 - [ ] **Perfis de tema por horário ou tema do Windows:** alternar automaticamente entre tema claro/escuro/AMOLED conforme preferência do sistema.
