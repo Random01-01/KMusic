@@ -26,6 +26,49 @@
 
   window.__KMUSIC_APPLY_CSS__ = applyCss;
 
+  function triggerMediaAction(action) {
+    try {
+      if (action === "prev") {
+        const btn = document.querySelector(
+          "ytmusic-player-bar .previous-button, tp-yt-paper-icon-button.previous-button",
+        );
+        if (btn) {
+          btn.click();
+        }
+      } else if (action === "next") {
+        const btn = document.querySelector(
+          "ytmusic-player-bar .next-button, tp-yt-paper-icon-button.next-button",
+        );
+        if (btn) {
+          btn.click();
+        }
+      } else if (action === "play_pause") {
+        const btn = document.querySelector(
+          "ytmusic-player-bar #play-pause-button, #play-pause-button",
+        );
+        if (btn) {
+          btn.click();
+        } else {
+          const video = document.querySelector("video");
+          if (video) {
+            if (video.paused || video.ended) {
+              video.play().catch(() => {});
+            } else {
+              video.pause();
+            }
+          }
+        }
+      } else {
+        return;
+      }
+      window.setTimeout(pollMedia, 180);
+    } catch (_) {
+      // Never break YouTube Music UI
+    }
+  }
+
+  window.__KMUSIC_MEDIA_ACTION__ = triggerMediaAction;
+
   function invokeTauri(cmd, args) {
     try {
       const internals = window.__TAURI_INTERNALS__;

@@ -1,6 +1,7 @@
 mod config;
 mod discord;
 mod presets;
+mod taskbar;
 mod themes;
 mod tray;
 
@@ -14,6 +15,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use config::AppConfig;
 use discord::{DiscordHandle, MediaSnapshot};
+use taskbar::TaskbarHandle;
 use themes::{QuickCssState, ThemesPanelState};
 
 const YTM_URL: &str = "https://music.youtube.com/";
@@ -23,7 +25,38 @@ pub struct AppState {
     pub config_dir: PathBuf,
     pub config: Mutex<AppConfig>,
     pub discord: DiscordHandle,
+    pub taskbar: TaskbarHandle,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) enum MediaAction {
+    Previous,
+    PlayPause,
+    Next,
+}
+
+impl MediaAction {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Previous => "prev",
+            Self::PlayPause => "play_pause",
+            Self::Next => "next",
+        }
+    }
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn dispatch_media_action(app: &AppHandle, action: MediaAction) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let js = format!("window.__KMUSIC_MEDIA_ACTION__?.(\"{}\");", action.as_str());
+    if let Err(e) = win.eval(&js) {
+        tracing::debug!(error = %e, "failed to dispatch media action to main webview");
+    }
 }
 
 fn is_ytm_url(url: &tauri::Url) -> bool {
@@ -154,6 +187,7 @@ fn kmusic_update_media(
     if !is_ytm_origin(&webview) {
         return Err("forbidden origin".into());
     }
+    state.taskbar.set_playing(snapshot.playing);
     state.discord.update_media(snapshot);
     Ok(())
 }
@@ -426,13 +460,14 @@ pub fn run() {
                 config_dir,
                 config: Mutex::new(cfg),
                 discord,
+                taskbar: TaskbarHandle::new(),
                 _watcher: Mutex::new(watcher),
             });
 
             let ytm_url: tauri::Url = YTM_URL.parse().expect("valid YouTube Music URL");
             let app_handle = app.handle().clone();
 
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(ytm_url))
+            let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(ytm_url))
                 .title("KMusic")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(680.0, 560.0)
@@ -445,6 +480,8 @@ pub fn run() {
                     }
                 })
                 .build()?;
+
+            app.state::<AppState>().taskbar.attach(app.handle().clone(), &main_window);
 
             tray::init(app.handle())?;
             Ok(())
