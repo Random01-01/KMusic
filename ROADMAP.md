@@ -103,7 +103,7 @@
 
 ---
 
-## Fase 6 — Redesign Visual Estilo Limusic (Opção 1 — 100% Seguro sobre WebView2 Oficial)
+## Fase 6 — Redesign Visual Estilo Limusic (Concluída)
 
 > **Decisão arquitetural:** manter integralmente todas as invariantes de segurança do KMusic (apenas `https://music.youtube.com/` na WebView2 oficial, zero InnerTube, zero extração de cookies, temas somente em CSS, comandos IPC protegidos por origem e zero `innerHTML`), atingindo máxima fidelidade visual ao layout do Limusic sobre o cliente web oficial.
 > **Referência visual:** fundo azul-marinho profundo (`#0b111a` / `#101826`), sidebar escura (`#080d14`) com borda sutil (`1px solid rgba(255,255,255,0.07)`), acento lavanda (`#9890ff` / `#b4adff`), barra superior integrada (*frameless*), cabeçalho de playlist limpo com botão `Play` em pílula lavanda, linhas de faixa compactas com destaque na música ativa e player inferior em 3 colunas.
@@ -124,7 +124,7 @@
   - Expor comandos IPC em `src-tauri/src/lib.rs` estritamente protegidos por `is_ytm_origin(&webview)` (`kmusic_window_minimize`, `kmusic_window_toggle_maximize`, `kmusic_window_close`, `kmusic_window_start_dragging`, `kmusic_get_chrome_state`, `kmusic_open_scrobbling_panel`) e toggle de configuração protegido por `is_themes_window(&webview)`.
   - **Segurança e UX em fluxos especiais:** reativar automaticamente `set_decorations(true)` ao navegar fora de `music.youtube.com` (ex.: `accounts.google.com` no login Google) e ocultar a barra customizada em tela cheia (`F11`) ou Mini-Player; aplicar offset vertical de `36px` no layout do YTM quando a barra integrada estiver visível.
   - *Status:* implementado na Fase 6.3 (`d34f9ab`, `58ca671`) e validado 100% verde em `Checks` (run `47704095161`: `JS syntax and security invariants`, `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47703543994`); próximo passo: **Fase 6.4 — Polimento Final, Documentação e Novo Instalador Windows**.
-- [ ] **Fase 6.4 — Polimento Final, Documentação e Novo Instalador Windows:**
-  - Ajustes finos de integração entre **KMusic Limusic**, **Adaptive Colors**, **Modo Teatro**, **Mini-Player** e **Perfis de Tema**, além de barra de busca estilizada e eventual filtro visual local das faixas já renderizadas na playlist (sem InnerTube/rede).
-  - Atualizar `README.md` com o catálogo completo de recursos e o novo visual Limusic.
-  - Validar 100% verde em `Checks` e `Security audit`, disparar `.github/workflows/windows-build.yml`, baixar e validar o instalador NSIS atualizado + `SHA256SUMS.txt`.
+- [x] **Fase 6.4 — Polimento Final, Documentação e Novo Instalador Windows:**
+  - Ajustes finos de integração entre **KMusic Limusic**, **Adaptive Colors** (`:root, html[dark]` + `--kmusic-accent-hover`), **Modo Teatro** (tipografia/bordas via variáveis de tema para compatibilidade com **KMusic Daylight**), **Titlebar Frameless** (`--kmusic-accent-rgb` + hover neutro), **KMusic Daylight** (`--kmusic-sidebar`, `--kmusic-border`, `--kmusic-accent-rgb`), dropdown de sugestões de busca estilizado e filtro visual local no DOM das faixas já carregadas em `/playlist` (`#kmusic-playlist-filter` + `Ctrl+Shift+F` em `src-tauri/assets/bridge.js`, zero InnerTube/rede).
+  - Atualizado `README.md` com o catálogo completo de recursos, atalhos de teclado e instruções de build/verificação.
+  - *Status:* implementado na Fase 6.4 (`ac794a3`) e validado 100% verde em `Checks` (run `47705237630`: `JS syntax and security invariants`, `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47705237641`); instalador NSIS (`KMusic_0.1.0_x64-setup.exe`) gerado em `Windows build` (run `47705550373`), baixado em `target/release-installer/` e verificado com `SHA256SUMS.txt` (`e3844b97b6981830faf573bf754b4b1874785d6494c0966ed61c78061da01b96`); **Fase 6 concluída**.
