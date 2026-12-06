@@ -11,6 +11,15 @@
   const searchInputEl = document.getElementById("search-input");
   const quickCssToggleEl = document.getElementById("quick-css-toggle");
   const adaptiveColorsToggleEl = document.getElementById("adaptive-colors-toggle");
+  const profilesToggleEl = document.getElementById("profiles-toggle");
+  const profilesActivePillEl = document.getElementById("profiles-active-pill");
+  const profilesSettingsEl = document.getElementById("profiles-settings");
+  const profilesSourceEl = document.getElementById("profiles-source");
+  const profilesScheduleEl = document.getElementById("profiles-schedule");
+  const profilesLightStartEl = document.getElementById("profiles-light-start");
+  const profilesDarkStartEl = document.getElementById("profiles-dark-start");
+  const profilesLightListEl = document.getElementById("profiles-light-list");
+  const profilesDarkListEl = document.getElementById("profiles-dark-list");
   const btnReloadEl = document.getElementById("btn-reload");
   const btnOpenFolderEl = document.getElementById("btn-open-folder");
   const btnEditQuickCssEl = document.getElementById("btn-edit-quick-css");
@@ -82,6 +91,16 @@
     quick_css_enabled: true,
     adaptive_colors_enabled: false,
     max_css_bytes: 512 * 1024,
+    profiles: {
+      enabled: false,
+      source: "system",
+      active_variant: null,
+      system_variant: null,
+      light_start_minutes: 420,
+      dark_start_minutes: 1140,
+      light_themes: [],
+      dark_themes: [],
+    },
   };
   let scrobblerStatus = {
     lastfm_enabled: false,
@@ -147,6 +166,95 @@
     return fields.some((value) => typeof value === "string" && value.toLowerCase().includes(q));
   }
 
+  function minutesToHHMM(totalMinutes) {
+    const clamped = Math.max(0, Math.min(1439, Number(totalMinutes) || 0));
+    const hours = String(Math.floor(clamped / 60)).padStart(2, "0");
+    const mins = String(clamped % 60).padStart(2, "0");
+    return `${hours}:${mins}`;
+  }
+
+  function hhmmToMinutes(value) {
+    if (typeof value !== "string") {
+      return null;
+    }
+    const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+    if (!match) {
+      return null;
+    }
+    const hours = Number(match[1]);
+    const mins = Number(match[2]);
+    if (hours < 0 || hours > 23 || mins < 0 || mins > 59) {
+      return null;
+    }
+    return hours * 60 + mins;
+  }
+
+  function buildProfileChecklist(listEl, profileName, selectedList) {
+    const selected = new Set(Array.isArray(selectedList) ? selectedList : []);
+    const themes = Array.isArray(panelState.themes) ? panelState.themes : [];
+    const nodes = themes.map((entry) => {
+      const label = document.createElement("label");
+      label.className = "profile-check";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = selected.has(entry.filename);
+      checkbox.addEventListener("change", () => {
+        const actionWord = checkbox.checked ? "Added" : "Removed";
+        const profileLabel = profileName === "light" ? "Light" : "Dark";
+        runAction(
+          "kmusic_profiles_toggle_theme",
+          { profile: profileName, filename: entry.filename },
+          `${actionWord} ${displayName(entry)} in ${profileLabel} profile.`,
+        );
+      });
+
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = displayName(entry);
+
+      label.append(checkbox, nameSpan);
+      return label;
+    });
+    listEl.replaceChildren(...nodes);
+  }
+
+  function renderProfiles() {
+    const profiles = panelState.profiles || {};
+    const enabled = Boolean(profiles.enabled);
+    const source = profiles.source === "schedule" ? "schedule" : "system";
+
+    profilesToggleEl.setAttribute("aria-checked", String(enabled));
+    profilesSettingsEl.hidden = !enabled;
+    profilesScheduleEl.hidden = source !== "schedule";
+
+    if (!enabled) {
+      profilesActivePillEl.textContent = "Off";
+      profilesActivePillEl.className = "pill pill-version";
+    } else {
+      const variantLabel = profiles.active_variant === "light" ? "Light active" : "Dark active";
+      const sourceLabel = source === "schedule" ? "Schedule" : "Windows";
+      profilesActivePillEl.textContent = `${variantLabel} · ${sourceLabel}`;
+      profilesActivePillEl.className = "pill pill-saved";
+    }
+
+    if (document.activeElement !== profilesSourceEl) {
+      profilesSourceEl.value = source;
+    }
+    if (document.activeElement !== profilesLightStartEl) {
+      profilesLightStartEl.value = minutesToHHMM(
+        profiles.light_start_minutes ?? 420,
+      );
+    }
+    if (document.activeElement !== profilesDarkStartEl) {
+      profilesDarkStartEl.value = minutesToHHMM(
+        profiles.dark_start_minutes ?? 1140,
+      );
+    }
+
+    buildProfileChecklist(profilesLightListEl, "light", profiles.light_themes);
+    buildProfileChecklist(profilesDarkListEl, "dark", profiles.dark_themes);
+  }
+
   function updateSummary() {
     const active = panelState.themes.filter((t) => t.enabled).length;
     const total = panelState.themes.length;
@@ -162,6 +270,7 @@
       "aria-checked",
       String(Boolean(panelState.adaptive_colors_enabled)),
     );
+    renderProfiles();
   }
 
   async function runAction(cmd, args, successMessage) {
@@ -1506,6 +1615,34 @@
       : "Enabled adaptive album art colors.";
     runAction("kmusic_themes_toggle_adaptive_colors", {}, label);
   });
+
+  function saveProfileConfiguration() {
+    const profiles = panelState.profiles || {};
+    const source = profilesSourceEl.value === "schedule" ? "schedule" : "system";
+    const parsedLight = hhmmToMinutes(profilesLightStartEl.value);
+    const parsedDark = hhmmToMinutes(profilesDarkStartEl.value);
+    const lightStartMinutes =
+      parsedLight === null ? profiles.light_start_minutes ?? 420 : parsedLight;
+    const darkStartMinutes =
+      parsedDark === null ? profiles.dark_start_minutes ?? 1140 : parsedDark;
+    runAction(
+      "kmusic_profiles_configure",
+      { source, lightStartMinutes, darkStartMinutes },
+      "Saved theme profile settings.",
+    );
+  }
+
+  profilesToggleEl.addEventListener("click", () => {
+    const enabled = Boolean(panelState.profiles && panelState.profiles.enabled);
+    const label = enabled
+      ? "Disabled automatic theme profiles."
+      : "Enabled automatic theme profiles.";
+    runAction("kmusic_profiles_toggle", {}, label);
+  });
+
+  profilesSourceEl.addEventListener("change", saveProfileConfiguration);
+  profilesLightStartEl.addEventListener("change", saveProfileConfiguration);
+  profilesDarkStartEl.addEventListener("change", saveProfileConfiguration);
 
   btnReloadEl.addEventListener("click", () => {
     runAction("kmusic_themes_reload", {}, "Reloaded themes from disk.").then(() => refreshState());

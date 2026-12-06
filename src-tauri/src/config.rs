@@ -3,7 +3,11 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::theme_profiles::ProfileSource;
+
 const CONFIG_FILE: &str = "config.json";
+const DEFAULT_LIGHT_START_MINUTES: u16 = 420;
+const DEFAULT_DARK_START_MINUTES: u16 = 1140;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -20,6 +24,12 @@ pub struct AppConfig {
     pub lastfm_scrobbling_enabled: bool,
     pub listenbrainz_scrobbling_enabled: bool,
     pub minimize_to_tray: bool,
+    pub theme_profiles_enabled: bool,
+    pub theme_profile_source: ProfileSource,
+    pub light_profile_themes: Vec<String>,
+    pub dark_profile_themes: Vec<String>,
+    pub schedule_light_start_minutes: u16,
+    pub schedule_dark_start_minutes: u16,
 }
 
 impl Default for AppConfig {
@@ -37,6 +47,12 @@ impl Default for AppConfig {
             lastfm_scrobbling_enabled: false,
             listenbrainz_scrobbling_enabled: false,
             minimize_to_tray: true,
+            theme_profiles_enabled: false,
+            theme_profile_source: ProfileSource::System,
+            light_profile_themes: vec!["kmusic-daylight.css".to_string()],
+            dark_profile_themes: vec!["kmusic-clean.css".to_string()],
+            schedule_light_start_minutes: DEFAULT_LIGHT_START_MINUTES,
+            schedule_dark_start_minutes: DEFAULT_DARK_START_MINUTES,
         }
     }
 }
@@ -76,6 +92,12 @@ mod tests {
         assert!(!initial.autostart_enabled);
         assert!(!initial.lastfm_scrobbling_enabled);
         assert!(!initial.listenbrainz_scrobbling_enabled);
+        assert!(!initial.theme_profiles_enabled);
+        assert_eq!(initial.theme_profile_source, ProfileSource::System);
+        assert_eq!(initial.light_profile_themes, vec!["kmusic-daylight.css"]);
+        assert_eq!(initial.dark_profile_themes, vec!["kmusic-clean.css"]);
+        assert_eq!(initial.schedule_light_start_minutes, 420);
+        assert_eq!(initial.schedule_dark_start_minutes, 1140);
         assert!(initial.minimize_to_tray);
         assert!(initial.quick_css_enabled);
         assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
@@ -95,6 +117,12 @@ mod tests {
             lastfm_scrobbling_enabled: true,
             listenbrainz_scrobbling_enabled: true,
             minimize_to_tray: false,
+            theme_profiles_enabled: true,
+            theme_profile_source: ProfileSource::Schedule,
+            light_profile_themes: vec!["kmusic-daylight.css".to_string()],
+            dark_profile_themes: vec!["midnight-amoled.css".to_string()],
+            schedule_light_start_minutes: 360,
+            schedule_dark_start_minutes: 1200,
         };
         save(&dir, &custom).expect("save config");
         let reloaded = load(&dir);
@@ -115,5 +143,7 @@ mod tests {
         assert!(!parsed.autostart_enabled);
         assert!(!parsed.lastfm_scrobbling_enabled);
         assert!(!parsed.listenbrainz_scrobbling_enabled);
+        assert!(!parsed.theme_profiles_enabled);
+        assert_eq!(parsed.theme_profile_source, ProfileSource::System);
     }
 }

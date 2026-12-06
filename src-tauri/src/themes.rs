@@ -22,6 +22,7 @@ const THEMES_DIR_NAME: &str = "themes";
 const QUICK_CSS_NAME: &str = "quick.css";
 
 const DEFAULT_CLEAN_CSS: &str = include_str!("../themes/kmusic-clean.css");
+const DEFAULT_DAYLIGHT_CSS: &str = include_str!("../themes/kmusic-daylight.css");
 const DEFAULT_AMOLED_CSS: &str = include_str!("../themes/midnight-amoled.css");
 const DEFAULT_QUICK_CSS: &str = "/* KMusic QuickCSS — edits apply live on save */\n";
 
@@ -50,6 +51,7 @@ pub struct ThemesPanelState {
     pub quick_css_enabled: bool,
     pub adaptive_colors_enabled: bool,
     pub max_css_bytes: usize,
+    pub profiles: crate::theme_profiles::ThemeProfilesStatus,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -86,6 +88,7 @@ pub fn ensure_seeded(config_dir: &Path) {
     }
 
     seed_if_missing(&tdir.join("kmusic-clean.css"), DEFAULT_CLEAN_CSS);
+    seed_if_missing(&tdir.join("kmusic-daylight.css"), DEFAULT_DAYLIGHT_CSS);
     seed_if_missing(&tdir.join("midnight-amoled.css"), DEFAULT_AMOLED_CSS);
     seed_if_missing(&quick_css_path(config_dir), DEFAULT_QUICK_CSS);
 }
@@ -268,6 +271,7 @@ pub fn panel_state(config_dir: &Path, cfg: &AppConfig) -> ThemesPanelState {
         quick_css_enabled: cfg.quick_css_enabled,
         adaptive_colors_enabled: cfg.adaptive_colors_enabled,
         max_css_bytes: MAX_CSS_BYTES,
+        profiles: crate::theme_profiles::ThemeProfilesStatus::default(),
     }
 }
 
@@ -404,7 +408,7 @@ pub fn reload_and_apply(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    let cfg = crate::theme_profiles::effective_config_for(app);
     let css = build_css_bundle(&state.config_dir, &cfg);
     apply_to_webview(app, &css);
 }
@@ -415,7 +419,7 @@ pub fn apply_quick_css_preview(
 ) -> Result<CssValidationReport, String> {
     validate_quick_css(preview_css)?;
     let state = app.try_state::<AppState>().ok_or_else(|| "app state unavailable".to_string())?;
-    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    let cfg = crate::theme_profiles::effective_config_for(app);
     let css = build_css_bundle_with_quick_css(&state.config_dir, &cfg, Some(preview_css));
     apply_to_webview(app, &css);
     Ok(css_sanitize::analyze_css(preview_css))
@@ -465,20 +469,26 @@ mod tests {
         let cfg = AppConfig::default();
         let listed = list_themes(&dir, &cfg);
 
-        assert_eq!(listed.len(), 2);
+        assert_eq!(listed.len(), 3);
         assert_eq!(listed[0].filename, "kmusic-clean.css");
         assert!(listed[0].enabled);
         assert!(!listed[0].oversized);
         assert_eq!(listed[0].metadata.name.as_deref(), Some("KMusic Clean"));
         assert!(listed[0].metadata.description.is_some());
 
-        assert_eq!(listed[1].filename, "midnight-amoled.css");
+        assert_eq!(listed[1].filename, "kmusic-daylight.css");
         assert!(!listed[1].enabled);
         assert!(!listed[1].oversized);
-        assert_eq!(listed[1].metadata.name.as_deref(), Some("Midnight AMOLED"));
+        assert_eq!(listed[1].metadata.name.as_deref(), Some("KMusic Daylight"));
+
+        assert_eq!(listed[2].filename, "midnight-amoled.css");
+        assert!(!listed[2].enabled);
+        assert!(!listed[2].oversized);
+        assert_eq!(listed[2].metadata.name.as_deref(), Some("Midnight AMOLED"));
 
         let bundle = build_css_bundle(&dir, &cfg);
         assert!(bundle.contains("/* theme: kmusic-clean.css */"));
+        assert!(!bundle.contains("/* theme: kmusic-daylight.css */"));
         assert!(!bundle.contains("/* theme: midnight-amoled.css */"));
         assert!(bundle.contains("/* quick.css */"));
 
@@ -540,7 +550,10 @@ mod tests {
                 "midnight-amoled.css".into(),
             ],
         );
-        assert_eq!(normalized, vec!["midnight-amoled.css", "kmusic-clean.css"]);
+        assert_eq!(
+            normalized,
+            vec!["midnight-amoled.css", "kmusic-clean.css", "kmusic-daylight.css"]
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

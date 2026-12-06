@@ -127,6 +127,74 @@
           </div>
         </section>
 
+        <section
+          id="profiles-card"
+          class="quick-css-card profiles-card"
+          aria-label="Automatic Theme Profiles"
+        >
+          <div class="quick-css-info">
+            <div class="quick-css-title-row">
+              <span class="card-title">Automatic Theme Profiles</span>
+              <span id="profiles-active-pill" class="pill pill-version">Off</span>
+            </div>
+            <p class="card-desc">
+              Opt-in switching between Light and Dark theme sets following the Windows app theme
+              or a daily schedule. When enabled, theme toggles below edit the active profile.
+            </p>
+            <div id="profiles-settings" class="profiles-settings" hidden>
+              <label class="field-label" for="profiles-source">
+                <span>Switch Source</span>
+                <select id="profiles-source" class="text-input">
+                  <option value="system">Windows app theme</option>
+                  <option value="schedule">Daily schedule</option>
+                </select>
+              </label>
+              <div id="profiles-schedule" class="profiles-schedule" hidden>
+                <label class="field-label" for="profiles-light-start">
+                  <span>Light from</span>
+                  <input
+                    id="profiles-light-start"
+                    type="time"
+                    step="60"
+                    class="text-input"
+                  />
+                </label>
+                <label class="field-label" for="profiles-dark-start">
+                  <span>Dark from</span>
+                  <input
+                    id="profiles-dark-start"
+                    type="time"
+                    step="60"
+                    class="text-input"
+                  />
+                </label>
+              </div>
+              <div class="profiles-lists">
+                <fieldset class="profiles-list">
+                  <legend>Light profile</legend>
+                  <div id="profiles-light-list" class="profiles-list-body"></div>
+                </fieldset>
+                <fieldset class="profiles-list">
+                  <legend>Dark profile</legend>
+                  <div id="profiles-dark-list" class="profiles-list-body"></div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+          <div class="quick-css-actions">
+            <button
+              id="profiles-toggle"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Toggle Automatic Theme Profiles"
+              class="switch"
+            >
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+        </section>
+
         <div class="toolbar">
           <label class="search-wrap" for="search-input">
             <input

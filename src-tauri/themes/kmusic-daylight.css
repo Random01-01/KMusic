@@ -1,0 +1,68 @@
+/*
+ * @name KMusic Daylight
+ * @author KMusic
+ * @version 1.0.0
+ * @description Best-effort light palette for daytime listening (default Light theme profile).
+ */
+
+:root,
+html[dark] {
+  --kmusic-bg: #f6f6f8;
+  --kmusic-surface: #ffffff;
+  --kmusic-bar: rgba(255, 255, 255, 0.9);
+  --kmusic-accent: #d6204a;
+  --kmusic-text: #16161d;
+  --kmusic-text-muted: #5b5b66;
+  --ytmusic-general-background-a: #f6f6f8 !important;
+  --ytmusic-general-background-b: #ffffff !important;
+  --ytmusic-general-background-c: #ececf1 !important;
+  --ytmusic-brand-background-solid: #ffffff !important;
+  --ytmusic-text-primary: #16161d !important;
+  --ytmusic-text-secondary: #5b5b66 !important;
+  --yt-spec-text-primary: #16161d !important;
+  --yt-spec-text-secondary: #5b5b66 !important;
+  --yt-spec-general-background-a: #f6f6f8 !important;
+  --yt-spec-brand-background-solid: #ffffff !important;
+  --yt-spec-icon-active-other: #16161d !important;
+  --yt-spec-icon-inactive: #5b5b66 !important;
+}
+
+html,
+body,
+ytmusic-app,
+#layout.ytmusic-app-layout,
+ytmusic-nav-bar,
+ytmusic-guide-renderer {
+  background-color: var(--kmusic-bg) !important;
+  color: var(--kmusic-text) !important;
+}
+
+ytmusic-player-bar {
+  background: var(--kmusic-bar) !important;
+  color: var(--kmusic-text) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+#progress-bar.ytmusic-player-bar {
+  --paper-slider-active-color: var(--kmusic-accent) !important;
+  --paper-slider-knob-color: var(--kmusic-accent) !important;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.34);
+}

@@ -4,7 +4,8 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::AppConfig;
-use crate::{themes, AppState};
+use crate::theme_profiles::ProfileVariant;
+use crate::{theme_profiles, themes, AppState};
 
 const TRAY_ID: &str = "main";
 const THEME_PREFIX: &str = "theme:";
@@ -127,7 +128,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&open_quick_css_editor)
         .item(&open_presets_panel)
         .separator();
-    let entries = themes::list_themes(&config_dir, &cfg);
+    let variant = theme_profiles::current_variant(app);
+    let effective_cfg = theme_profiles::effective_config(&cfg, variant);
+    let entries = themes::list_themes(&config_dir, &effective_cfg);
     if entries.is_empty() {
         let empty = MenuItem::with_id(app, "no_themes", "(No .css themes)", false, None::<&str>)?;
         themes_sub = themes_sub.item(&empty);
@@ -174,6 +177,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         "Adaptive Colors (Album Art)",
         true,
         cfg.adaptive_colors_enabled,
+        None::<&str>,
+    )?;
+    let profiles_label = match (cfg.theme_profiles_enabled, variant) {
+        (true, Some(ProfileVariant::Light)) => "Auto Theme Profiles (Light active)",
+        (true, Some(ProfileVariant::Dark)) => "Auto Theme Profiles (Dark active)",
+        _ => "Auto Theme Profiles (Light/Dark)",
+    };
+    let auto_theme_profiles = CheckMenuItem::with_id(
+        app,
+        "auto_theme_profiles",
+        profiles_label,
+        true,
+        cfg.theme_profiles_enabled,
         None::<&str>,
     )?;
     let discord_rpc = CheckMenuItem::with_id(
@@ -246,6 +262,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
             &adaptive_colors,
+            &auto_theme_profiles,
             &discord_rpc,
             &lastfm_scrobble,
             &listenbrainz_scrobble,
@@ -313,6 +330,12 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             }
             refresh_menu(app);
             themes::notify_panel_refresh(app);
+        }
+        "auto_theme_profiles" => {
+            crate::update_config(app, |cfg| {
+                cfg.theme_profiles_enabled = !cfg.theme_profiles_enabled;
+            });
+            theme_profiles::reevaluate(app, true);
         }
         "discord_rpc" => {
             let updated = crate::update_config(app, |cfg| {
@@ -387,12 +410,12 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 if !themes::is_valid_theme_filename(filename) {
                     return;
                 }
+                let variant = theme_profiles::current_variant(app);
                 crate::update_config(app, |cfg| {
-                    if let Some(pos) = cfg.enabled_themes.iter().position(|t| t == filename) {
-                        cfg.enabled_themes.remove(pos);
-                    } else {
-                        cfg.enabled_themes.push(filename.to_string());
-                    }
+                    theme_profiles::toggle_in_list(
+                        theme_profiles::active_list_mut(cfg, variant),
+                        filename,
+                    );
                 });
                 themes::reload_and_apply(app);
                 refresh_menu(app);

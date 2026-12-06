@@ -11,6 +11,7 @@ mod session;
 mod shortcuts;
 mod taskbar;
 mod theater;
+mod theme_profiles;
 mod themes;
 mod tray;
 
@@ -30,6 +31,7 @@ use mini_player::MiniPlayerState;
 use scrobbler::{ScrobblerHandle, ScrobblerStatus};
 use taskbar::TaskbarHandle;
 use theater::TheaterState;
+use theme_profiles::{ProfileSource, ProfileVariant, ThemeProfilesState};
 use themes::{QuickCssState, ThemesPanelState};
 
 pub(crate) const YTM_URL: &str = "https://music.youtube.com/";
@@ -44,6 +46,7 @@ pub struct AppState {
     pub mini_player: MiniPlayerState,
     pub taskbar: TaskbarHandle,
     pub theater: TheaterState,
+    pub theme_profiles: ThemeProfilesState,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
@@ -175,9 +178,14 @@ fn open_themes_panel_tab(app: &AppHandle, tab: PanelTab) {
     }
 }
 
-fn current_panel_state(state: &State<'_, AppState>) -> ThemesPanelState {
-    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
-    themes::panel_state(&state.config_dir, &cfg)
+fn current_panel_state(app: &AppHandle) -> Result<ThemesPanelState, String> {
+    let state = app.try_state::<AppState>().ok_or_else(|| "app state unavailable".to_string())?;
+    let raw = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    let variant = theme_profiles::current_variant(app);
+    let effective = theme_profiles::effective_config(&raw, variant);
+    let mut panel = themes::panel_state(&state.config_dir, &effective);
+    panel.profiles = theme_profiles::status(&raw, variant, state.theme_profiles.system());
+    Ok(panel)
 }
 
 fn sync_themes_everywhere(app: &AppHandle) {
@@ -191,11 +199,12 @@ fn open_local_path(app: &AppHandle, path: &std::path::Path) -> Result<(), String
 }
 
 #[tauri::command]
-fn kmusic_get_css(webview: Webview, state: State<'_, AppState>) -> Result<String, String> {
+fn kmusic_get_css(app: AppHandle, webview: Webview) -> Result<String, String> {
     if !is_ytm_origin(&webview) {
         return Err("forbidden origin".into());
     }
-    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    let state = app.try_state::<AppState>().ok_or_else(|| "app state unavailable".to_string())?;
+    let cfg = theme_profiles::effective_config_for(&app);
     Ok(themes::build_css_bundle(&state.config_dir, &cfg))
 }
 
@@ -333,14 +342,11 @@ fn kmusic_quick_css_save(
 }
 
 #[tauri::command]
-fn kmusic_themes_get_state(
-    webview: Webview,
-    state: State<'_, AppState>,
-) -> Result<ThemesPanelState, String> {
+fn kmusic_themes_get_state(app: AppHandle, webview: Webview) -> Result<ThemesPanelState, String> {
     if !is_themes_window(&webview) {
         return Err("forbidden origin".into());
     }
-    Ok(current_panel_state(&state))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
@@ -356,26 +362,28 @@ fn kmusic_themes_toggle(
     if !themes::is_valid_theme_filename(&filename) {
         return Err("invalid theme filename".into());
     }
+    let variant = theme_profiles::current_variant(&app);
     let currently_enabled = state
         .config
         .lock()
-        .map(|g| g.enabled_themes.iter().any(|t| t == &filename))
+        .map(|g| {
+            theme_profiles::effective_config(&g, variant)
+                .enabled_themes
+                .iter()
+                .any(|t| t == &filename)
+        })
         .unwrap_or(false);
     if !currently_enabled && !themes::themes_dir(&state.config_dir).join(&filename).is_file() {
         return Err("theme not found".into());
     }
 
-    let updated = update_config(&app, |cfg| {
-        if let Some(pos) = cfg.enabled_themes.iter().position(|t| t == &filename) {
-            cfg.enabled_themes.remove(pos);
-        } else {
-            cfg.enabled_themes.push(filename);
-        }
+    update_config(&app, |cfg| {
+        theme_profiles::toggle_in_list(theme_profiles::active_list_mut(cfg, variant), &filename);
     })
     .ok_or_else(|| "app state unavailable".to_string())?;
 
     sync_themes_everywhere(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
@@ -389,27 +397,26 @@ fn kmusic_themes_reorder(
         return Err("forbidden origin".into());
     }
     let normalized = themes::normalize_theme_order(&state.config_dir, &order);
-    let updated = update_config(&app, |cfg| cfg.theme_order = normalized)
+    update_config(&app, |cfg| cfg.theme_order = normalized)
         .ok_or_else(|| "app state unavailable".to_string())?;
 
     sync_themes_everywhere(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
 fn kmusic_themes_toggle_quick_css(
     app: AppHandle,
     webview: Webview,
-    state: State<'_, AppState>,
 ) -> Result<ThemesPanelState, String> {
     if !is_themes_window(&webview) {
         return Err("forbidden origin".into());
     }
-    let updated = update_config(&app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled)
+    update_config(&app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled)
         .ok_or_else(|| "app state unavailable".to_string())?;
 
     sync_themes_everywhere(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
@@ -427,27 +434,108 @@ fn kmusic_themes_toggle_adaptive_colors(
 
     state.adaptive.set_enabled(updated.adaptive_colors_enabled);
     tray::refresh_menu(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
-fn kmusic_themes_reload(
-    app: AppHandle,
-    webview: Webview,
-    state: State<'_, AppState>,
-) -> Result<ThemesPanelState, String> {
+fn kmusic_themes_reload(app: AppHandle, webview: Webview) -> Result<ThemesPanelState, String> {
     if !is_themes_window(&webview) {
         return Err("forbidden origin".into());
     }
     sync_themes_everywhere(&app);
-    Ok(current_panel_state(&state))
+    current_panel_state(&app)
+}
+
+#[tauri::command]
+fn kmusic_profiles_toggle(app: AppHandle, webview: Webview) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    update_config(&app, |cfg| cfg.theme_profiles_enabled = !cfg.theme_profiles_enabled)
+        .ok_or_else(|| "app state unavailable".to_string())?;
+    theme_profiles::reevaluate(&app, true);
+    current_panel_state(&app)
+}
+
+#[tauri::command]
+fn kmusic_profiles_configure(
+    app: AppHandle,
+    webview: Webview,
+    source: String,
+    light_start_minutes: u16,
+    dark_start_minutes: u16,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let parsed_source = match source.as_str() {
+        "system" => ProfileSource::System,
+        "schedule" => ProfileSource::Schedule,
+        _ => return Err("invalid profile source".into()),
+    };
+    if light_start_minutes >= theme_profiles::MINUTES_PER_DAY
+        || dark_start_minutes >= theme_profiles::MINUTES_PER_DAY
+    {
+        return Err("schedule time must be within 00:00..23:59".into());
+    }
+    update_config(&app, |cfg| {
+        cfg.theme_profile_source = parsed_source;
+        cfg.schedule_light_start_minutes = light_start_minutes;
+        cfg.schedule_dark_start_minutes = dark_start_minutes;
+    })
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    theme_profiles::reevaluate(&app, true);
+    current_panel_state(&app)
+}
+
+#[tauri::command]
+fn kmusic_profiles_toggle_theme(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    profile: String,
+    filename: String,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let variant = match profile.as_str() {
+        "light" => ProfileVariant::Light,
+        "dark" => ProfileVariant::Dark,
+        _ => return Err("invalid profile name".into()),
+    };
+    if !themes::is_valid_theme_filename(&filename) {
+        return Err("invalid theme filename".into());
+    }
+    let already_selected = state
+        .config
+        .lock()
+        .map(|g| match variant {
+            ProfileVariant::Light => g.light_profile_themes.iter().any(|t| t == &filename),
+            ProfileVariant::Dark => g.dark_profile_themes.iter().any(|t| t == &filename),
+        })
+        .unwrap_or(false);
+    if !already_selected && !themes::themes_dir(&state.config_dir).join(&filename).is_file() {
+        return Err("theme not found".into());
+    }
+
+    update_config(&app, |cfg| {
+        theme_profiles::toggle_in_list(
+            theme_profiles::active_list_mut(cfg, Some(variant)),
+            &filename,
+        );
+    })
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    theme_profiles::reevaluate(&app, true);
+    current_panel_state(&app)
 }
 
 #[tauri::command]
 fn kmusic_presets_toggle(
     app: AppHandle,
     webview: Webview,
-    state: State<'_, AppState>,
     id: String,
 ) -> Result<ThemesPanelState, String> {
     if !is_themes_window(&webview) {
@@ -457,7 +545,7 @@ fn kmusic_presets_toggle(
         return Err("unknown preset id".into());
     }
 
-    let updated = update_config(&app, |cfg| {
+    update_config(&app, |cfg| {
         if let Some(pos) = cfg.enabled_presets.iter().position(|p| p == &id) {
             cfg.enabled_presets.remove(pos);
         } else {
@@ -467,14 +555,13 @@ fn kmusic_presets_toggle(
     .ok_or_else(|| "app state unavailable".to_string())?;
 
     sync_themes_everywhere(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
 fn kmusic_presets_reset(
     app: AppHandle,
     webview: Webview,
-    state: State<'_, AppState>,
     disable_all: bool,
 ) -> Result<ThemesPanelState, String> {
     if !is_themes_window(&webview) {
@@ -482,11 +569,11 @@ fn kmusic_presets_reset(
     }
 
     let next_ids = if disable_all { Vec::new() } else { presets::default_enabled_ids() };
-    let updated = update_config(&app, |cfg| cfg.enabled_presets = next_ids)
+    update_config(&app, |cfg| cfg.enabled_presets = next_ids)
         .ok_or_else(|| "app state unavailable".to_string())?;
 
     sync_themes_everywhere(&app);
-    Ok(themes::panel_state(&state.config_dir, &updated))
+    current_panel_state(&app)
 }
 
 #[tauri::command]
@@ -757,6 +844,9 @@ pub fn run() {
             kmusic_themes_toggle_quick_css,
             kmusic_themes_toggle_adaptive_colors,
             kmusic_themes_reload,
+            kmusic_profiles_toggle,
+            kmusic_profiles_configure,
+            kmusic_profiles_toggle_theme,
             kmusic_presets_toggle,
             kmusic_presets_reset,
             kmusic_themes_open_folder,
@@ -810,6 +900,7 @@ pub fn run() {
                 mini_player: MiniPlayerState::default(),
                 taskbar: TaskbarHandle::new(),
                 theater: TheaterState::default(),
+                theme_profiles: ThemeProfilesState::default(),
                 _watcher: Mutex::new(watcher),
             });
 
@@ -837,6 +928,13 @@ pub fn run() {
                 .build()?;
 
             app.state::<AppState>().taskbar.attach(app.handle().clone(), &main_window);
+            if let Ok(system_theme) = main_window.theme() {
+                app.state::<AppState>()
+                    .theme_profiles
+                    .set_system(Some(theme_profiles::variant_from_theme(system_theme)));
+            }
+            theme_profiles::reevaluate(app.handle(), false);
+            theme_profiles::start_scheduler(app.handle().clone());
             shortcuts::sync_enabled(app.handle(), global_shortcuts_enabled);
             if let Err(e) = autostart::sync_enabled(app.handle(), autostart_enabled) {
                 tracing::warn!(error = %e, "failed to sync autostart state");
@@ -854,6 +952,9 @@ pub fn run() {
             }
             if window.label() != "main" {
                 return;
+            }
+            if let WindowEvent::ThemeChanged(theme) = event {
+                theme_profiles::set_system_theme(window.app_handle(), *theme);
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let minimize = window
