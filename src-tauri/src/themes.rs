@@ -92,7 +92,7 @@ pub fn ensure_seeded(config_dir: &Path) {
     seed_or_upgrade_builtin(&tdir.join("kmusic-clean.css"), DEFAULT_CLEAN_CSS);
     seed_or_upgrade_builtin(&tdir.join("kmusic-daylight.css"), DEFAULT_DAYLIGHT_CSS);
     seed_or_upgrade_builtin(&tdir.join("kmusic-limusic.css"), DEFAULT_LIMUSIC_CSS);
-    seed_if_missing(&tdir.join("midnight-amoled.css"), DEFAULT_AMOLED_CSS);
+    seed_or_upgrade_builtin(&tdir.join("midnight-amoled.css"), DEFAULT_AMOLED_CSS);
     seed_if_missing(&quick_css_path(config_dir), DEFAULT_QUICK_CSS);
 }
 
@@ -761,14 +761,35 @@ mod tests {
         let daylight = css_sanitize::sanitize_css(DEFAULT_DAYLIGHT_CSS);
         assert_eq!(daylight.report.blocked_count, 0);
         assert_eq!(daylight.report.warning_count, 0);
-        assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-sidebar"));
-        assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-border"));
-        assert!(DEFAULT_DAYLIGHT_CSS.contains("color-scheme: light"));
+        assert_eq!(parse_metadata(DEFAULT_DAYLIGHT_CSS).version.as_deref(), Some("1.2.0"));
 
         let clean = css_sanitize::sanitize_css(DEFAULT_CLEAN_CSS);
         assert_eq!(clean.report.blocked_count, 0);
         assert_eq!(clean.report.warning_count, 0);
-        assert!(DEFAULT_CLEAN_CSS.contains("color-scheme: dark"));
+        assert_eq!(parse_metadata(DEFAULT_CLEAN_CSS).version.as_deref(), Some("1.2.0"));
+
+        let amoled = css_sanitize::sanitize_css(DEFAULT_AMOLED_CSS);
+        assert_eq!(amoled.report.blocked_count, 0);
+        assert_eq!(amoled.report.warning_count, 0);
+        assert_eq!(parse_metadata(DEFAULT_AMOLED_CSS).version.as_deref(), Some("1.1.0"));
+
+        for (label, css, scheme) in [
+            ("clean", DEFAULT_CLEAN_CSS, "color-scheme: dark"),
+            ("daylight", DEFAULT_DAYLIGHT_CSS, "color-scheme: light"),
+            ("amoled", DEFAULT_AMOLED_CSS, "color-scheme: dark"),
+        ] {
+            assert!(css.contains(scheme), "{label} missing {scheme}");
+            for marker in [
+                "--kmusic-sidebar",
+                "--kmusic-border",
+                "--kmusic-accent-rgb",
+                ".background-gradient.ytmusic-browse-response",
+                "ytmusic-chip-cloud-renderer",
+                "#mini-guide",
+            ] {
+                assert!(css.contains(marker), "{label} missing marker: {marker}");
+            }
+        }
     }
 
     #[test]
@@ -781,6 +802,14 @@ mod tests {
         let old_limusic = concat!(
             "/*\n",
             " * @name KMusic Limusic\n",
+            " * @author KMusic\n",
+            " * @version 1.0.0\n",
+            " */\n",
+            "body {}\n",
+        );
+        let old_amoled = concat!(
+            "/*\n",
+            " * @name Midnight AMOLED\n",
             " * @author KMusic\n",
             " * @version 1.0.0\n",
             " */\n",
@@ -805,6 +834,7 @@ mod tests {
         let custom_quick = "/* custom user quickcss */\n";
 
         fs::write(tdir.join("kmusic-limusic.css"), old_limusic).expect("write old limusic");
+        fs::write(tdir.join("midnight-amoled.css"), old_amoled).expect("write old amoled");
         fs::write(tdir.join("kmusic-clean.css"), custom_author).expect("write custom author");
         fs::write(tdir.join("kmusic-daylight.css"), newer_version).expect("write newer version");
         fs::write(quick_css_path(&dir), custom_quick).expect("write custom quickcss");
@@ -814,6 +844,10 @@ mod tests {
         assert_eq!(
             fs::read_to_string(tdir.join("kmusic-limusic.css")).expect("read limusic"),
             DEFAULT_LIMUSIC_CSS
+        );
+        assert_eq!(
+            fs::read_to_string(tdir.join("midnight-amoled.css")).expect("read amoled"),
+            DEFAULT_AMOLED_CSS
         );
         assert_eq!(
             fs::read_to_string(tdir.join("kmusic-clean.css")).expect("read clean"),

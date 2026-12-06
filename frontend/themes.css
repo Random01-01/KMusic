@@ -1,16 +1,18 @@
 :root {
-  --bg: #0e0e12;
-  --surface: #16161d;
-  --surface-hover: #1c1c26;
+  color-scheme: dark;
+  --bg: #0b111a;
+  --surface: #101826;
+  --surface-hover: #162033;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #f2f2f6;
-  --text-muted: #9b9ba8;
-  --accent: #ff3b5c;
-  --accent-soft: rgba(255, 59, 92, 0.16);
+  --text: #eef2ff;
+  --text-muted: #8b97ad;
+  --accent: #9890ff;
+  --accent-hover: #b4adff;
+  --accent-soft: rgba(152, 144, 255, 0.18);
   --warn: #ffb020;
   --warn-soft: rgba(255, 176, 32, 0.15);
-  --switch-off: #2c2c38;
+  --switch-off: #273247;
   --radius: 12px;
 }
 
@@ -91,7 +93,7 @@ h1 {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: #ff7a91;
+  color: var(--accent-hover);
   font-size: 12px;
   font-weight: 600;
 }
@@ -120,11 +122,11 @@ h1 {
 .btn-primary {
   background: var(--accent);
   border-color: transparent;
-  color: #ffffff;
+  color: #0b111a;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #e93050;
+  background: var(--accent-hover);
   border-color: transparent;
 }
 
@@ -330,7 +332,7 @@ h1 {
 }
 
 .theme-card.is-enabled {
-  border-color: rgba(255, 59, 92, 0.34);
+  border-color: rgba(152, 144, 255, 0.38);
 }
 
 .theme-card.dragging {
@@ -576,7 +578,7 @@ h1 {
 
 .tab-btn[aria-selected="true"] .tab-badge {
   background: var(--accent-soft);
-  color: #ff7a91;
+  color: var(--accent-hover);
 }
 
 .presets-toolbar {
@@ -650,7 +652,7 @@ h1 {
 }
 
 .preset-card.is-enabled {
-  border-color: rgba(255, 59, 92, 0.34);
+  border-color: rgba(152, 144, 255, 0.38);
 }
 
 .preset-body {
@@ -1003,7 +1005,7 @@ h1 {
 }
 
 .editor-textarea::selection {
-  background: rgba(255, 59, 92, 0.32);
+  background: rgba(152, 144, 255, 0.32);
   color: transparent;
 }
 
@@ -1096,8 +1098,18 @@ h1 {
   font-size: 12px;
 }
 
+html,
+body,
+.list-container,
+.editor-textarea,
+.editor-gutter {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(152, 144, 255, 0.28) transparent;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -1105,10 +1117,10 @@ h1 {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(152, 144, 255, 0.24);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(152, 144, 255, 0.42);
 }

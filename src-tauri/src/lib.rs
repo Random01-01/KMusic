@@ -17,10 +17,12 @@ mod themes;
 mod tray;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use notify::RecommendedWatcher;
 use tauri::webview::PageLoadEvent;
+use tauri::window::Color;
 use tauri::{
     AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -154,33 +156,75 @@ pub(crate) fn open_scrobbling_panel(app: &AppHandle) {
     open_themes_panel_tab(app, PanelTab::Scrobbling);
 }
 
+static THEMES_WINDOW_OPENING: AtomicBool = AtomicBool::new(false);
+
+struct ThemesWindowOpeningGuard;
+
+impl ThemesWindowOpeningGuard {
+    fn try_acquire() -> Option<Self> {
+        THEMES_WINDOW_OPENING
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for ThemesWindowOpeningGuard {
+    fn drop(&mut self) {
+        THEMES_WINDOW_OPENING.store(false, Ordering::SeqCst);
+    }
+}
+
+fn focus_themes_window(app: &AppHandle, win: &WebviewWindow, tab_name: &str) {
+    let _ = win.show();
+    let _ = win.unminimize();
+    let _ = win.set_focus();
+    themes::notify_panel_refresh(app);
+    let js = format!("window.__KMUSIC_SELECT_TAB__?.(\"{tab_name}\");");
+    let _ = win.eval(&js);
+}
+
 fn open_themes_panel_tab(app: &AppHandle, tab: PanelTab) {
     let tab_name = tab.as_str();
     if let Some(win) = app.get_webview_window("themes") {
-        let _ = win.show();
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-        themes::notify_panel_refresh(app);
-        let js = format!("window.__KMUSIC_SELECT_TAB__?.(\"{tab_name}\");");
-        let _ = win.eval(&js);
+        focus_themes_window(app, &win, tab_name);
         return;
     }
 
-    let url = WebviewUrl::App("themes.html".into());
-    let mut builder = WebviewWindowBuilder::new(app, "themes", url)
-        .title("KMusic — Themes & QuickCSS")
-        .inner_size(740.0, 660.0)
-        .min_inner_size(500.0, 440.0)
-        .center()
-        .on_navigation(is_local_app_url);
+    let Some(guard) = ThemesWindowOpeningGuard::try_acquire() else {
+        return;
+    };
 
-    if !matches!(tab, PanelTab::Themes) {
-        let script = format!("window.__KMUSIC_INITIAL_TAB__ = \"{tab_name}\";");
-        builder = builder.initialization_script(script);
-    }
+    let app_handle = app.clone();
+    let is_default_tab = matches!(tab, PanelTab::Themes);
+    let spawned = std::thread::Builder::new().name("kmusic-open-themes".into()).spawn(move || {
+        let _guard = guard;
+        if let Some(win) = app_handle.get_webview_window("themes") {
+            focus_themes_window(&app_handle, &win, tab_name);
+            return;
+        }
 
-    if let Err(e) = builder.build() {
-        tracing::warn!(error = %e, "failed to open themes panel window");
+        let url = WebviewUrl::App("themes.html".into());
+        let mut builder = WebviewWindowBuilder::new(&app_handle, "themes", url)
+            .title("KMusic — Themes & QuickCSS")
+            .inner_size(740.0, 660.0)
+            .min_inner_size(500.0, 440.0)
+            .background_color(Color(11, 17, 26, 255))
+            .center()
+            .on_navigation(is_local_app_url);
+
+        if !is_default_tab {
+            let script = format!("window.__KMUSIC_INITIAL_TAB__ = \"{tab_name}\";");
+            builder = builder.initialization_script(script);
+        }
+
+        if let Err(e) = builder.build() {
+            tracing::warn!(error = %e, "failed to open themes panel window");
+        }
+    });
+
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "failed to spawn themes window thread");
     }
 }
 
@@ -1014,6 +1058,7 @@ pub fn run() {
                 .title("KMusic")
                 .inner_size(mini_player::NORMAL_DEFAULT_WIDTH, mini_player::NORMAL_DEFAULT_HEIGHT)
                 .min_inner_size(mini_player::NORMAL_MIN_WIDTH, mini_player::NORMAL_MIN_HEIGHT)
+                .background_color(Color(11, 17, 26, 255))
                 .resizable(true)
                 .decorations(initial_decorations)
                 .visible(!start_hidden)
@@ -1111,5 +1156,16 @@ mod tests {
         assert!(!is_local_app_url(&"https://music.youtube.com/".parse().unwrap()));
         assert!(!is_local_app_url(&"http://localhost/themes.html".parse().unwrap()));
         assert!(!is_local_app_url(&"file:///etc/passwd".parse().unwrap()));
+    }
+
+    #[test]
+    fn themes_opening_guard_prevents_reentrancy_and_releases_on_drop() {
+        let first = ThemesWindowOpeningGuard::try_acquire();
+        assert!(first.is_some());
+        assert!(ThemesWindowOpeningGuard::try_acquire().is_none());
+        drop(first);
+
+        let second = ThemesWindowOpeningGuard::try_acquire();
+        assert!(second.is_some());
     }
 }
