@@ -46,6 +46,7 @@ pub struct ThemesPanelState {
     pub themes: Vec<ThemeEntry>,
     pub presets: Vec<BloatPresetEntry>,
     pub quick_css_enabled: bool,
+    pub adaptive_colors_enabled: bool,
     pub max_css_bytes: usize,
 }
 
@@ -251,6 +252,7 @@ pub fn panel_state(config_dir: &Path, cfg: &AppConfig) -> ThemesPanelState {
         themes: list_themes(config_dir, cfg),
         presets: presets::list_presets(cfg),
         quick_css_enabled: cfg.quick_css_enabled,
+        adaptive_colors_enabled: cfg.adaptive_colors_enabled,
         max_css_bytes: MAX_CSS_BYTES,
     }
 }

@@ -15,6 +15,7 @@ pub struct AppConfig {
     pub discord_rpc_enabled: bool,
     pub discord_app_id: String,
     pub global_media_shortcuts_enabled: bool,
+    pub adaptive_colors_enabled: bool,
     pub minimize_to_tray: bool,
 }
 
@@ -28,6 +29,7 @@ impl Default for AppConfig {
             discord_rpc_enabled: false,
             discord_app_id: String::new(),
             global_media_shortcuts_enabled: false,
+            adaptive_colors_enabled: false,
             minimize_to_tray: true,
         }
     }
@@ -64,6 +66,7 @@ mod tests {
         assert_eq!(initial, AppConfig::default());
         assert!(!initial.discord_rpc_enabled);
         assert!(!initial.global_media_shortcuts_enabled);
+        assert!(!initial.adaptive_colors_enabled);
         assert!(initial.minimize_to_tray);
         assert!(initial.quick_css_enabled);
         assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
@@ -78,6 +81,7 @@ mod tests {
             discord_rpc_enabled: true,
             discord_app_id: "1234567890".to_string(),
             global_media_shortcuts_enabled: true,
+            adaptive_colors_enabled: true,
             minimize_to_tray: false,
         };
         save(&dir, &custom).expect("save config");
@@ -95,5 +99,6 @@ mod tests {
         assert_eq!(parsed.enabled_themes, vec!["kmusic-clean.css"]);
         assert_eq!(parsed.enabled_presets, crate::presets::default_enabled_ids());
         assert!(!parsed.global_media_shortcuts_enabled);
+        assert!(!parsed.adaptive_colors_enabled);
     }
 }

@@ -6,6 +6,7 @@
   }
 
   const STYLE_ID = "kmusic-themes";
+  const ADAPTIVE_STYLE_ID = "kmusic-adaptive";
 
   function applyCss(css) {
     try {
@@ -14,7 +15,13 @@
       if (!el) {
         el = document.createElement("style");
         el.id = STYLE_ID;
-        (document.head || document.documentElement).appendChild(el);
+        const container = document.head || document.documentElement;
+        const adaptiveEl = document.getElementById(ADAPTIVE_STYLE_ID);
+        if (adaptiveEl && adaptiveEl.parentNode === container) {
+          container.insertBefore(el, adaptiveEl);
+        } else {
+          container.appendChild(el);
+        }
       }
       if (el.textContent !== text) {
         el.textContent = text;
@@ -25,6 +32,32 @@
   }
 
   window.__KMUSIC_APPLY_CSS__ = applyCss;
+
+  function applyAdaptiveCss(css) {
+    try {
+      const text = typeof css === "string" ? css : "";
+      const existing = document.getElementById(ADAPTIVE_STYLE_ID);
+      if (!text) {
+        if (existing) {
+          existing.remove();
+        }
+        return;
+      }
+      let el = existing;
+      if (!el) {
+        el = document.createElement("style");
+        el.id = ADAPTIVE_STYLE_ID;
+        (document.head || document.documentElement).appendChild(el);
+      }
+      if (el.textContent !== text) {
+        el.textContent = text;
+      }
+    } catch (_) {
+      // Never break YouTube Music UI
+    }
+  }
+
+  window.__KMUSIC_APPLY_ADAPTIVE__ = applyAdaptiveCss;
 
   function triggerMediaAction(action) {
     try {
@@ -87,6 +120,11 @@
         applyCss(css);
       }
     });
+    invokeTauri("kmusic_get_adaptive_css").then((css) => {
+      if (typeof css === "string") {
+        applyAdaptiveCss(css);
+      }
+    });
   }
 
   if (document.readyState === "loading") {
@@ -140,12 +178,18 @@
 
       const artworks = Array.isArray(meta.artwork) ? meta.artwork : [];
       const bestArt = artworks.length > 0 ? artworks[artworks.length - 1] : null;
-      const artworkUrl = bestArt && typeof bestArt.src === "string" ? bestArt.src : null;
+      let artworkUrl = bestArt && typeof bestArt.src === "string" ? bestArt.src : null;
+      if (!artworkUrl) {
+        const barImg = document.querySelector("ytmusic-player-bar img.image");
+        if (barImg && typeof barImg.src === "string" && barImg.src.startsWith("https://")) {
+          artworkUrl = barImg.src;
+        }
+      }
 
       const title = String(meta.title || "").trim();
       const artist = String(meta.artist || "").trim();
       const album = meta.album ? String(meta.album).trim() : null;
-      const key = `${title}\u0000${artist}\u0000${album || ""}\u0000${Math.round(durationSecs)}`;
+      const key = `${title}\u0000${artist}\u0000${album || ""}\u0000${Math.round(durationSecs)}\u0000${artworkUrl || ""}`;
 
       const seeked = lastPos >= 0 && Math.abs(positionSecs - lastPos) > 2.5;
       if (key !== lastKey || playing !== lastPlaying || seeked) {

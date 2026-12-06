@@ -133,6 +133,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&reload_themes)
         .build()?;
 
+    let adaptive_colors = CheckMenuItem::with_id(
+        app,
+        "adaptive_colors",
+        "Adaptive Colors (Album Art)",
+        true,
+        cfg.adaptive_colors_enabled,
+        None::<&str>,
+    )?;
     let discord_rpc = CheckMenuItem::with_id(
         app,
         "discord_rpc",
@@ -166,6 +174,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::separator(app)?,
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
+            &adaptive_colors,
             &discord_rpc,
             &global_shortcuts,
             &minimize_to_tray,
@@ -202,6 +211,16 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "quick_css" => {
             crate::update_config(app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled);
             themes::reload_and_apply(app);
+            refresh_menu(app);
+            themes::notify_panel_refresh(app);
+        }
+        "adaptive_colors" => {
+            let updated = crate::update_config(app, |cfg| {
+                cfg.adaptive_colors_enabled = !cfg.adaptive_colors_enabled;
+            });
+            if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
+                state.adaptive.set_enabled(cfg.adaptive_colors_enabled);
+            }
             refresh_menu(app);
             themes::notify_panel_refresh(app);
         }

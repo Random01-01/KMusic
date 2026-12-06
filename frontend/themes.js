@@ -10,6 +10,7 @@
   const orderHintEl = document.getElementById("order-hint");
   const searchInputEl = document.getElementById("search-input");
   const quickCssToggleEl = document.getElementById("quick-css-toggle");
+  const adaptiveColorsToggleEl = document.getElementById("adaptive-colors-toggle");
   const btnReloadEl = document.getElementById("btn-reload");
   const btnOpenFolderEl = document.getElementById("btn-open-folder");
   const btnEditQuickCssEl = document.getElementById("btn-edit-quick-css");
@@ -57,6 +58,7 @@
     themes: [],
     presets: [],
     quick_css_enabled: true,
+    adaptive_colors_enabled: false,
     max_css_bytes: 512 * 1024,
   };
   let busy = false;
@@ -121,6 +123,10 @@
     const checked = String(Boolean(panelState.quick_css_enabled));
     quickCssToggleEl.setAttribute("aria-checked", checked);
     editorQuickCssToggleEl.setAttribute("aria-checked", checked);
+    adaptiveColorsToggleEl.setAttribute(
+      "aria-checked",
+      String(Boolean(panelState.adaptive_colors_enabled)),
+    );
   }
 
   async function runAction(cmd, args, successMessage) {
@@ -1112,6 +1118,12 @@
 
   quickCssToggleEl.addEventListener("click", toggleQuickCssEnabled);
   editorQuickCssToggleEl.addEventListener("click", toggleQuickCssEnabled);
+  adaptiveColorsToggleEl.addEventListener("click", () => {
+    const label = panelState.adaptive_colors_enabled
+      ? "Disabled adaptive album art colors."
+      : "Enabled adaptive album art colors.";
+    runAction("kmusic_themes_toggle_adaptive_colors", {}, label);
+  });
 
   btnReloadEl.addEventListener("click", () => {
     runAction("kmusic_themes_reload", {}, "Reloaded themes from disk.").then(() => refreshState());

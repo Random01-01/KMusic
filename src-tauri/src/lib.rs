@@ -1,3 +1,4 @@
+mod adaptive;
 mod config;
 mod discord;
 mod presets;
@@ -14,6 +15,7 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
+use adaptive::AdaptiveHandle;
 use config::AppConfig;
 use discord::{DiscordHandle, MediaSnapshot};
 use taskbar::TaskbarHandle;
@@ -25,6 +27,7 @@ const BRIDGE_JS: &str = include_str!("../assets/bridge.js");
 pub struct AppState {
     pub config_dir: PathBuf,
     pub config: Mutex<AppConfig>,
+    pub adaptive: AdaptiveHandle,
     pub discord: DiscordHandle,
     pub taskbar: TaskbarHandle,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
@@ -177,6 +180,14 @@ fn kmusic_get_css(webview: Webview, state: State<'_, AppState>) -> Result<String
 }
 
 #[tauri::command]
+fn kmusic_get_adaptive_css(webview: Webview, state: State<'_, AppState>) -> Result<String, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(state.adaptive.current_css())
+}
+
+#[tauri::command]
 fn kmusic_update_media(
     webview: Webview,
     state: State<'_, AppState>,
@@ -186,6 +197,7 @@ fn kmusic_update_media(
         return Err("forbidden origin".into());
     }
     state.taskbar.set_playing(snapshot.playing);
+    state.adaptive.update_artwork(snapshot.artwork_url.clone());
     state.discord.update_media(snapshot);
     Ok(())
 }
@@ -325,6 +337,24 @@ fn kmusic_themes_toggle_quick_css(
 }
 
 #[tauri::command]
+fn kmusic_themes_toggle_adaptive_colors(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let updated =
+        update_config(&app, |cfg| cfg.adaptive_colors_enabled = !cfg.adaptive_colors_enabled)
+            .ok_or_else(|| "app state unavailable".to_string())?;
+
+    state.adaptive.set_enabled(updated.adaptive_colors_enabled);
+    tray::refresh_menu(&app);
+    Ok(themes::panel_state(&state.config_dir, &updated))
+}
+
+#[tauri::command]
 fn kmusic_themes_reload(
     app: AppHandle,
     webview: Webview,
@@ -424,6 +454,7 @@ pub fn run() {
         .plugin(shortcuts::build_plugin())
         .invoke_handler(tauri::generate_handler![
             kmusic_get_css,
+            kmusic_get_adaptive_css,
             kmusic_update_media,
             kmusic_open_themes_panel,
             kmusic_open_quick_css_editor,
@@ -431,6 +462,7 @@ pub fn run() {
             kmusic_themes_toggle,
             kmusic_themes_reorder,
             kmusic_themes_toggle_quick_css,
+            kmusic_themes_toggle_adaptive_colors,
             kmusic_themes_reload,
             kmusic_presets_toggle,
             kmusic_presets_reset,
@@ -445,6 +477,8 @@ pub fn run() {
             themes::ensure_seeded(&config_dir);
             let cfg = config::load(&config_dir);
 
+            let adaptive =
+                AdaptiveHandle::start(app.handle().clone(), cfg.adaptive_colors_enabled);
             let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
             let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
 
@@ -459,6 +493,7 @@ pub fn run() {
             app.manage(AppState {
                 config_dir,
                 config: Mutex::new(cfg),
+                adaptive,
                 discord,
                 taskbar: TaskbarHandle::new(),
                 _watcher: Mutex::new(watcher),
@@ -477,6 +512,9 @@ pub fn run() {
                         && payload.url().host_str() == Some("music.youtube.com")
                     {
                         themes::reload_and_apply(&app_handle);
+                        if let Some(state) = app_handle.try_state::<AppState>() {
+                            state.adaptive.reapply();
+                        }
                     }
                 })
                 .build()?;
