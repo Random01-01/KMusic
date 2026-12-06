@@ -94,7 +94,7 @@ pub fn is_supported() -> bool {
 #[cfg(target_os = "windows")]
 pub fn protect_bytes(plaintext: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
         CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
@@ -143,7 +143,7 @@ pub fn protect_bytes(plaintext: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String
 
 #[cfg(target_os = "windows")]
 pub fn unprotect_bytes(ciphertext: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
-    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
         CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };

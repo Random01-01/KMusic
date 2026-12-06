@@ -120,12 +120,8 @@ impl ScrobblerHandle {
 
     pub fn set_lastfm_auth_pending(&self, api_key: String, api_secret: String, token: String) {
         if let Ok(mut guard) = self.pending_auth.lock() {
-            *guard = Some(PendingLastfmAuth {
-                api_key,
-                api_secret,
-                token,
-                created_at: Instant::now(),
-            });
+            *guard =
+                Some(PendingLastfmAuth { api_key, api_secret, token, created_at: Instant::now() });
         }
         if let Ok(mut guard) = self.status.lock() {
             guard.lastfm_auth_pending = true;
@@ -139,7 +135,9 @@ impl ScrobblerHandle {
             .lock()
             .map_err(|_| "auth state unavailable".to_string())?
             .take()
-            .ok_or_else(|| "No pending Last.fm authorization. Click Authorize first.".to_string())?;
+            .ok_or_else(|| {
+                "No pending Last.fm authorization. Click Authorize first.".to_string()
+            })?;
 
         if let Ok(mut guard) = self.status.lock() {
             guard.lastfm_auth_pending = false;
@@ -222,19 +220,14 @@ impl PlaybackTracker {
         if title.is_empty() || artist.is_empty() {
             return TrackerActions::default();
         }
-        let album = snap
-            .album
-            .as_deref()
-            .map(str::trim)
-            .filter(|a| !a.is_empty())
-            .map(str::to_string);
+        let album =
+            snap.album.as_deref().map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
         let key = TrackKey { title: title.to_string(), artist: artist.to_string(), album };
-        let duration_secs =
-            if snap.duration_secs.is_finite() && snap.duration_secs > 0.0 {
-                snap.duration_secs
-            } else {
-                0.0
-            };
+        let duration_secs = if snap.duration_secs.is_finite() && snap.duration_secs > 0.0 {
+            snap.duration_secs
+        } else {
+            0.0
+        };
 
         let is_same_track = self.current.as_ref().is_some_and(|c| c.key == key);
         let restarted = self.current.as_ref().is_some_and(|c| {
@@ -560,13 +553,13 @@ pub fn lastfm_exchange_session(
         ])
     );
 
-    let resp = client.get(&url).send().map_err(|e| format!("Last.fm session request failed: {e}"))?;
+    let resp =
+        client.get(&url).send().map_err(|e| format!("Last.fm session request failed: {e}"))?;
     let json = read_lastfm_json(resp)?;
-    let key = json
-        .get("session")
-        .and_then(|s| s.get("key"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| "Last.fm session key missing (did you approve in browser?)".to_string())?;
+    let key =
+        json.get("session").and_then(|s| s.get("key")).and_then(Value::as_str).ok_or_else(
+            || "Last.fm session key missing (did you approve in browser?)".to_string(),
+        )?;
     validate_ascii_token_field("Last.fm session key", key, 128)
 }
 
@@ -646,8 +639,8 @@ fn read_lastfm_json(resp: reqwest::blocking::Response) -> Result<Value, String> 
     if text.len() > MAX_RESPONSE_BYTES {
         return Err("Last.fm response exceeded size limit".into());
     }
-    let parsed: Value =
-        serde_json::from_str(&text).map_err(|_| format!("unexpected Last.fm response ({status})"))?;
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|_| format!("unexpected Last.fm response ({status})"))?;
     if let Some(err_code) = parsed.get("error").and_then(Value::as_i64) {
         let msg = parsed.get("message").and_then(Value::as_str).unwrap_or("API error");
         return Err(format!("error {err_code}: {msg}"));
@@ -739,11 +732,8 @@ fn submit_listenbrainz(
 }
 
 pub fn lastfm_sign(params: &[(&str, &str)], api_secret: &str) -> String {
-    let mut filtered: Vec<(&str, &str)> = params
-        .iter()
-        .copied()
-        .filter(|(k, _)| *k != "format" && *k != "callback")
-        .collect();
+    let mut filtered: Vec<(&str, &str)> =
+        params.iter().copied().filter(|(k, _)| *k != "format" && *k != "callback").collect();
     filtered.sort_by(|a, b| a.0.cmp(b.0));
 
     let mut raw = String::new();
@@ -826,12 +816,8 @@ pub fn md5_hex(input: &[u8]) -> String {
         let mut m = [0u32; 16];
         for (idx, word) in m.iter_mut().enumerate() {
             let off = idx * 4;
-            *word = u32::from_le_bytes([
-                chunk[off],
-                chunk[off + 1],
-                chunk[off + 2],
-                chunk[off + 3],
-            ]);
+            *word =
+                u32::from_le_bytes([chunk[off], chunk[off + 1], chunk[off + 2], chunk[off + 3]]);
         }
 
         let mut a = a0;
@@ -891,10 +877,7 @@ mod tests {
         assert_eq!(md5_hex(b"a"), "0cc175b9c0f1b6a831c399e269772661");
         assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
         assert_eq!(md5_hex(b"message digest"), "f96b697d7cb7938d525a2f31aaf161d0");
-        assert_eq!(
-            md5_hex(b"abcdefghijklmnopqrstuvwxyz"),
-            "c3fcd3d76192e4007dfb496cca67e13b"
-        );
+        assert_eq!(md5_hex(b"abcdefghijklmnopqrstuvwxyz"), "c3fcd3d76192e4007dfb496cca67e13b");
     }
 
     #[test]

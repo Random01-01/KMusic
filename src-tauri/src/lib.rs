@@ -573,8 +573,7 @@ fn kmusic_scrobbler_save_lastfm(
     let clean_key = scrobbler::validate_ascii_token_field("Last.fm API key", &api_key, 128)?;
     let clean_secret =
         scrobbler::validate_ascii_token_field("Last.fm API secret", &api_secret, 128)?;
-    let clean_sk =
-        scrobbler::validate_ascii_token_field("Last.fm session key", &session_key, 128)?;
+    let clean_sk = scrobbler::validate_ascii_token_field("Last.fm session key", &session_key, 128)?;
 
     state.scrobbler.clear_lastfm_auth_pending();
     let mut secrets = dpapi::load_secrets(&state.config_dir);
