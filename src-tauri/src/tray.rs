@@ -1,0 +1,226 @@
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, SubmenuBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Wry};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::config::AppConfig;
+use crate::{config, themes, AppState};
+
+const TRAY_ID: &str = "main";
+const THEME_PREFIX: &str = "theme:";
+
+pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    let menu = build_menu(app)?;
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip("KMusic")
+        .on_menu_event(|app, event| handle_menu_event(app, event.id.as_ref()))
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            }
+            | TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+pub fn refresh_menu(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Ok(menu) = build_menu(app) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+fn toggle_main(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let visible = win.is_visible().unwrap_or(true) && !win.is_minimized().unwrap_or(false);
+    if visible {
+        let _ = win.hide();
+    } else {
+        show_main(app);
+    }
+}
+
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let (config_dir, cfg) = match app.try_state::<AppState>() {
+        Some(state) => {
+            let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+            (state.config_dir.clone(), cfg)
+        }
+        None => (std::path::PathBuf::new(), AppConfig::default()),
+    };
+
+    let show = MenuItem::with_id(app, "show", "Show / Hide KMusic", true, None::<&str>)?;
+
+    let mut themes_sub = SubmenuBuilder::new(app, "Themes");
+    let entries = themes::list_themes(&config_dir, &cfg);
+    if entries.is_empty() {
+        let empty = MenuItem::with_id(app, "no_themes", "(No .css themes)", false, None::<&str>)?;
+        themes_sub = themes_sub.item(&empty);
+    } else {
+        for entry in entries {
+            let id = format!("{THEME_PREFIX}{}", entry.filename);
+            let item = CheckMenuItem::with_id(
+                app,
+                id,
+                &entry.filename,
+                true,
+                entry.enabled,
+                None::<&str>,
+            )?;
+            themes_sub = themes_sub.item(&item);
+        }
+    }
+
+    let quick_css = CheckMenuItem::with_id(
+        app,
+        "quick_css",
+        "QuickCSS (quick.css)",
+        true,
+        cfg.quick_css_enabled,
+        None::<&str>,
+    )?;
+    let open_themes =
+        MenuItem::with_id(app, "open_themes", "Open Themes Folder", true, None::<&str>)?;
+    let open_quick_css =
+        MenuItem::with_id(app, "open_quick_css", "Edit quick.css", true, None::<&str>)?;
+    let reload_themes =
+        MenuItem::with_id(app, "reload_themes", "Reload Themes", true, None::<&str>)?;
+
+    let themes_menu = themes_sub
+        .separator()
+        .item(&quick_css)
+        .item(&open_themes)
+        .item(&open_quick_css)
+        .item(&reload_themes)
+        .build()?;
+
+    let discord_rpc = CheckMenuItem::with_id(
+        app,
+        "discord_rpc",
+        "Discord Rich Presence",
+        true,
+        cfg.discord_rpc_enabled,
+        None::<&str>,
+    )?;
+    let minimize_to_tray = CheckMenuItem::with_id(
+        app,
+        "minimize_to_tray",
+        "Close to Tray",
+        true,
+        cfg.minimize_to_tray,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", "Quit KMusic", true, None::<&str>)?;
+
+    Menu::with_items(
+        app,
+        &[
+            &show,
+            &PredefinedMenuItem::separator(app)?,
+            &themes_menu,
+            &PredefinedMenuItem::separator(app)?,
+            &discord_rpc,
+            &minimize_to_tray,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )
+}
+
+fn handle_menu_event(app: &AppHandle, id: &str) {
+    match id {
+        "show" => toggle_main(app),
+        "quit" => app.exit(0),
+        "open_themes" => {
+            if let Some(state) = app.try_state::<AppState>() {
+                let path = themes::themes_dir(&state.config_dir);
+                let _ = app.opener().open_path(path.to_string_lossy().as_ref(), None::<&str>);
+            }
+        }
+        "open_quick_css" => {
+            if let Some(state) = app.try_state::<AppState>() {
+                let path = themes::quick_css_path(&state.config_dir);
+                let _ = app.opener().open_path(path.to_string_lossy().as_ref(), None::<&str>);
+            }
+        }
+        "reload_themes" => {
+            themes::reload_and_apply(app);
+            refresh_menu(app);
+        }
+        "quick_css" => {
+            update_config(app, |cfg| cfg.quick_css_enabled = !cfg.quick_css_enabled);
+            themes::reload_and_apply(app);
+            refresh_menu(app);
+        }
+        "discord_rpc" => {
+            let updated = update_config(app, |cfg| {
+                cfg.discord_rpc_enabled = !cfg.discord_rpc_enabled;
+            });
+            if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
+                state.discord.configure(cfg.discord_rpc_enabled, cfg.discord_app_id);
+            }
+            refresh_menu(app);
+        }
+        "minimize_to_tray" => {
+            update_config(app, |cfg| cfg.minimize_to_tray = !cfg.minimize_to_tray);
+            refresh_menu(app);
+        }
+        other => {
+            if let Some(filename) = other.strip_prefix(THEME_PREFIX) {
+                if !themes::is_valid_theme_filename(filename) {
+                    return;
+                }
+                update_config(app, |cfg| {
+                    if let Some(pos) = cfg.enabled_themes.iter().position(|t| t == filename) {
+                        cfg.enabled_themes.remove(pos);
+                    } else {
+                        cfg.enabled_themes.push(filename.to_string());
+                    }
+                });
+                themes::reload_and_apply(app);
+                refresh_menu(app);
+            }
+        }
+    }
+}
+
+fn update_config(app: &AppHandle, mutate: impl FnOnce(&mut AppConfig)) -> Option<AppConfig> {
+    let state = app.try_state::<AppState>()?;
+    let snapshot = {
+        let mut guard = state.config.lock().ok()?;
+        mutate(&mut guard);
+        guard.clone()
+    };
+    if let Err(e) = config::save(&state.config_dir, &snapshot) {
+        tracing::warn!(error = %e, "failed to save config.json");
+    }
+    Some(snapshot)
+}

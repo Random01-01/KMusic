@@ -1,0 +1,60 @@
+/*
+ * @name KMusic Clean
+ * @description Clean dark surface, subtle glass player bar, and bloat removal for YouTube Music.
+ */
+
+/* Hide promotional banners, upgrade prompts, and non-essential upsells */
+ytmusic-mealbar-promo-renderer,
+ytmusic-statement-banner-renderer,
+ytmusic-popup-container tp-yt-paper-dialog ytd-mealbar-promo-renderer,
+ytmusic-guide-entry-renderer:has(a[href*="premium"]),
+ytmusic-pivot-bar-item-renderer[tab-id="SPunlimited"] {
+  display: none !important;
+}
+
+/* Softer dark background palette */
+:root {
+  --kmusic-bg: #0e0e12;
+  --kmusic-surface: #16161d;
+  --kmusic-bar: rgba(20, 20, 26, 0.88);
+  --kmusic-accent: #ff3b5c;
+}
+
+html,
+body,
+ytmusic-app,
+#layout.ytmusic-app-layout {
+  background-color: var(--kmusic-bg) !important;
+}
+
+/* Sleek translucent player bar */
+ytmusic-player-bar {
+  background: var(--kmusic-bar) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Cleaner progress bar accent */
+#progress-bar.ytmusic-player-bar {
+  --paper-slider-active-color: var(--kmusic-accent) !important;
+  --paper-slider-knob-color: var(--kmusic-accent) !important;
+}
+
+/* Subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}

@@ -1,0 +1,78 @@
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+const CONFIG_FILE: &str = "config.json";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub enabled_themes: Vec<String>,
+    pub quick_css_enabled: bool,
+    pub discord_rpc_enabled: bool,
+    pub discord_app_id: String,
+    pub minimize_to_tray: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            enabled_themes: vec!["kmusic-clean.css".to_string()],
+            quick_css_enabled: true,
+            discord_rpc_enabled: false,
+            discord_app_id: String::new(),
+            minimize_to_tray: true,
+        }
+    }
+}
+
+pub fn load(dir: &Path) -> AppConfig {
+    let path = dir.join(CONFIG_FILE);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return AppConfig::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+pub fn save(dir: &Path, cfg: &AppConfig) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let target = dir.join(CONFIG_FILE);
+    let tmp = dir.join(format!("{CONFIG_FILE}.tmp"));
+    let json = serde_json::to_string_pretty(cfg).map_err(std::io::Error::other)?;
+    fs::write(&tmp, json)?;
+    fs::rename(tmp, target)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_and_round_trip() {
+        let dir = std::env::temp_dir()
+            .join(format!("kmusic_cfg_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        let initial = load(&dir);
+        assert_eq!(initial, AppConfig::default());
+        assert!(!initial.discord_rpc_enabled);
+        assert!(initial.minimize_to_tray);
+        assert!(initial.quick_css_enabled);
+        assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
+
+        let custom = AppConfig {
+            enabled_themes: vec!["midnight-amoled.css".to_string()],
+            quick_css_enabled: false,
+            discord_rpc_enabled: true,
+            discord_app_id: "1234567890".to_string(),
+            minimize_to_tray: false,
+        };
+        save(&dir, &custom).expect("save config");
+        let reloaded = load(&dir);
+        assert_eq!(reloaded, custom);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

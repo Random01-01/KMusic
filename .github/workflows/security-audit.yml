@@ -1,0 +1,46 @@
+name: Security audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"
+  push:
+    branches: [master]
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - .github/workflows/security-audit.yml
+  pull_request:
+    branches: [master]
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - .github/workflows/security-audit.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+
+      - name: Ensure Cargo.lock exists
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            cargo generate-lockfile
+          fi
+
+      - name: Audit Cargo.lock
+        run: cargo audit
