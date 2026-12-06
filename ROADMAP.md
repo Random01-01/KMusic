@@ -5,7 +5,7 @@
 ## Contexto do Ambiente e Invariantes
 
 - **Workspace local:** `C:\Users\viros\Downloads\KMusic`
-- **Ambiente local:** Windows + Git + Python 3 (sem `rustc`, `cargo`, `pnpm` ou `gh` CLI instalados localmente).
+- **Ambiente local:** Windows + PowerShell 5.1 + Git + Python 3 + Node.js + `gh` CLI autenticado (sem `rustc`, `cargo`, `pnpm` ou MSVC Build Tools locais; logs e acompanhamento do CI feitos via `gh`).
   - **Validação e compilação:** executadas no GitHub Actions (`checks.yml`, `windows-build.yml`, `security-audit.yml`).
   - **Formatação:** seguir sempre `rustfmt.toml` (`max_width = 100`, `use_small_heuristics = "Max"`).
 - **Invariantes de Segurança (não negociáveis):**
@@ -42,10 +42,10 @@
 - [x] **Painel de Temas in-app (`Ctrl+Shift+T` ou janela auxiliar Tauri):**
   - Listar temas de `themes/`, ligar/desligar com um clique, reordenar prioridade (ordem de cascata CSS via `theme_order` em `config.json`, drag-and-drop e botões `↑`/`↓`).
   - Mostrar metadados opcionais do cabeçalho CSS (`/* @name ... @author ... @description ... @version ... */`), igual ao padrão Vencord/BetterDiscord.
-  - *Status:* implementado na Fase 2.1 (`f398f56`, validação de CI pendente junto à Fase 2.2).
+  - *Status:* implementado na Fase 2.1 (`f398f56`) e validado no CI verde do commit `272f876` (`Checks` run `47665387650`).
 - [x] **Editor de QuickCSS integrado (`Ctrl+Shift+Q` ou aba QuickCSS no Painel de Temas):**
   - Editor CSS embutido na janela local `"themes"` com realce de sintaxe O(n), numeração de linhas, `Tab`/`Shift+Tab`, `Ctrl+S`, preview ao vivo com debounce na WebView2 oficial, salvamento atômico (`512 KiB` max) e restauração automática ao fechar sem salvar.
-  - *Status:* implementado na Fase 2.2 (aguardando validação do CI no GitHub Actions; próximo passo: **Presets modulares de remoção de bloat** — Fase 2.3).
+  - *Status:* implementado na Fase 2.2 (`e9ca839`), com `Checks` 100% verde (`Format check`, `Unit tests` e `Clippy`) no commit `272f876` (run `47665387650`); próximo passo: **Presets modulares de remoção de bloat** (Fase 2.3).
 - [ ] **Presets modulares de remoção de bloat:**
   - Toggles independentes (ex.: ocultar Shorts/Samples, ocultar barra de pesquisa expandida, compactar barra lateral, ocultar selos de upgrade).
 

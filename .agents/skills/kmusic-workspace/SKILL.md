@@ -11,9 +11,9 @@ Always read this skill first when starting a new conversation in `C:\Users\viros
 
 1. **Read `ROADMAP.md`** at the repository root to understand the current phase, completed milestones, and next planned features.
 2. **Respect the local toolchain constraints:**
-   - Local environment is Windows + PowerShell 5.1 + Git + Python 3.
-   - `rustc`, `cargo`, `pnpm`, MSVC Build Tools, and `gh` CLI are **not** installed locally.
-   - All Rust formatting (`cargo fmt --all --check` with `rustfmt.toml`: `max_width = 100`, `use_small_heuristics = "Max"`), tests (`cargo test --all`), `clippy`, `cargo audit`, and Windows `.exe` builds run on **GitHub Actions** (`.github/workflows/`).
+   - Local environment is Windows + PowerShell 5.1 + Git + Python 3 + Node.js + authenticated `gh` CLI (`C:\Program Files\GitHub CLI\gh.exe`).
+   - `rustc`, `cargo`, `pnpm`, and MSVC Build Tools are **not** installed locally.
+   - All Rust formatting (`cargo fmt --all --check` with `rustfmt.toml`: `max_width = 100`, `use_small_heuristics = "Max"`), tests (`cargo test --all`), `clippy`, `cargo audit`, and Windows `.exe` builds run on **GitHub Actions** (`.github/workflows/`), monitored locally via `gh`.
 3. **Check companion skills in `.agents/skills/`:**
    - If any of the companion skills listed below are missing locally (e.g., on a fresh clone), run `powershell -ExecutionPolicy Bypass -File .\scripts\sync-skills.ps1` in PowerShell to pull them from `C:\Users\viros\Downloads\Limusic\.agents\skills` and keep them excluded in `.git/info/exclude`.
 
