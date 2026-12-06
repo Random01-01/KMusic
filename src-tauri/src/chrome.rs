@@ -5,8 +5,6 @@ use tauri::{AppHandle, Manager};
 
 use crate::{themes, tray, AppState};
 
-pub const TITLEBAR_HEIGHT_PX: u32 = 36;
-
 pub const CHROME_CSS: &str = r#"/* KMusic Integrated Frameless Titlebar (Limusic Style) */
 :root {
   --kmusic-titlebar-height: 36px;
@@ -410,7 +408,6 @@ mod tests {
 
     #[test]
     fn chrome_css_defines_titlebar_and_layout_offsets() {
-        assert_eq!(TITLEBAR_HEIGHT_PX, 36);
         assert!(CHROME_CSS.contains("--kmusic-titlebar-height: 36px;"));
         assert!(CHROME_CSS.contains("#kmusic-titlebar"));
         assert!(CHROME_CSS.contains("ytmusic-nav-bar"));
