@@ -126,7 +126,7 @@ pub fn sanitize_css(input: &str) -> SanitizedCss {
 
         if b == b'"' || b == b'\'' {
             let token_line = line;
-            let (end, decoded) = scan_string(src, i);
+            let (end, decoded, _closed) = scan_string(src, i);
             let slice = &src[i..end];
             let in_image_set = image_set_depths.last().copied() == Some(paren_depth);
 
@@ -576,7 +576,7 @@ fn scan_comment_end(bytes: &[u8], start: usize) -> usize {
     len
 }
 
-fn scan_string(src: &str, start: usize) -> (usize, String) {
+fn scan_string(src: &str, start: usize) -> (usize, String, bool) {
     let bytes = src.as_bytes();
     let len = bytes.len();
     let quote = bytes[start];
@@ -586,7 +586,7 @@ fn scan_string(src: &str, start: usize) -> (usize, String) {
     while i < len {
         let b = bytes[i];
         if b == quote {
-            return (i + 1, decoded);
+            return (i + 1, decoded, true);
         }
         if b == b'\\' {
             let (next, ch) = decode_css_escape(src, i);
@@ -597,14 +597,14 @@ fn scan_string(src: &str, start: usize) -> (usize, String) {
             continue;
         }
         if is_css_newline_byte(b) {
-            return (i, decoded);
+            return (i, decoded, false);
         }
         let ch = src[i..].chars().next().unwrap_or('\u{FFFD}');
         decoded.push(ch);
         i += ch.len_utf8();
     }
 
-    (len, decoded)
+    (len, decoded, false)
 }
 
 fn scan_number_or_dimension(src: &str, start: usize) -> usize {
@@ -787,6 +787,22 @@ fn scan_declaration_end(bytes: &[u8], start: usize) -> usize {
     len
 }
 
+fn scan_unclosed_url_end(bytes: &[u8], start: usize) -> usize {
+    let len = bytes.len();
+    let mut i = start;
+    while i < len {
+        let b = bytes[i];
+        if b == b')' {
+            return i + 1;
+        }
+        if b == b';' || b == b'}' {
+            return i;
+        }
+        i += 1;
+    }
+    len
+}
+
 fn scan_url_function_arg(src: &str, arg_start: usize) -> (usize, String) {
     let bytes = src.as_bytes();
     let len = bytes.len();
@@ -796,24 +812,44 @@ fn scan_url_function_arg(src: &str, arg_start: usize) -> (usize, String) {
     }
 
     if bytes[pos] == b'"' || bytes[pos] == b'\'' {
-        let (str_end, decoded) = scan_string(src, pos);
-        let close_end = scan_balanced_parens_end(bytes, str_end);
+        let (str_end, decoded, closed) = scan_string(src, pos);
+        let close_end = if closed {
+            scan_balanced_parens_end(bytes, str_end)
+        } else {
+            scan_unclosed_url_end(bytes, str_end)
+        };
         return (close_end, decoded);
     }
 
     let mut i = pos;
+    let mut paren_depth = 1usize;
     let mut decoded = String::new();
     while i < len {
         let b = bytes[i];
-        if b == b')' {
-            return (i + 1, decoded);
+        if b == b'(' {
+            paren_depth += 1;
+            decoded.push('(');
+            i += 1;
+            continue;
         }
-        if is_css_whitespace_byte(b) {
+        if b == b')' {
+            paren_depth -= 1;
+            if paren_depth == 0 {
+                return (i + 1, decoded);
+            }
+            decoded.push(')');
+            i += 1;
+            continue;
+        }
+        if paren_depth == 1 && (b == b';' || b == b'}') {
+            return (i, decoded);
+        }
+        if paren_depth == 1 && is_css_whitespace_byte(b) {
             let after_ws = skip_ws_and_comments(bytes, i);
             if after_ws < len && bytes[after_ws] == b')' {
                 return (after_ws + 1, decoded);
             }
-            let close_end = scan_balanced_parens_end(bytes, i);
+            let close_end = scan_unclosed_url_end(bytes, i);
             return (close_end, decoded);
         }
         if b == b'\\' {
@@ -823,10 +859,6 @@ fn scan_url_function_arg(src: &str, arg_start: usize) -> (usize, String) {
             }
             i = next;
             continue;
-        }
-        if b == b'(' {
-            let close_end = scan_balanced_parens_end(bytes, i + 1);
-            return (close_end, String::new());
         }
         let ch = src[i..].chars().next().unwrap_or('\u{FFFD}');
         decoded.push(ch);
@@ -840,7 +872,7 @@ fn classify_at_import(args_slice: &str) -> (CssFindingKind, String, Option<Strin
     let bytes = args_slice.as_bytes();
     let pos = skip_ws_and_comments(bytes, 0);
     let raw_target = if pos < bytes.len() && (bytes[pos] == b'"' || bytes[pos] == b'\'') {
-        let (_, decoded) = scan_string(args_slice, pos);
+        let (_, decoded, _) = scan_string(args_slice, pos);
         Some(decoded)
     } else if let Some((ident_end, ident)) = scan_ident(args_slice, pos) {
         if ident.eq_ignore_ascii_case("url") && ident_end < bytes.len() && bytes[ident_end] == b'('
@@ -1132,8 +1164,16 @@ mod tests {
         let res = sanitize_css(css);
         assert_eq!(res.report.blocked_count, 8);
         assert_eq!(res.report.warning_count, 0);
-        assert!(!res.css.contains("@import"));
+        assert!(res.css.contains("/* [kmusic blocked: insecure @import] */"));
+        assert!(res.css.contains("/* [kmusic blocked: remote @import] */"));
         assert!(!res.css.contains("@\\69mport"));
+        assert!(!res.css.contains("evil.com"));
+        assert!(!res.css.contains("fonts.googleapis.com"));
+        assert!(!res.css.contains("data:text/css"));
+        assert!(!res.css.contains("win.ini"));
+        assert!(!res.css.contains("cdn.example.com"));
+        assert!(!res.css.contains("escaped.example.com"));
+        assert!(!res.css.contains("no-semicolon.example"));
         assert!(res.css.contains("body { color: #fff; }"));
         assert_eq!(res.report.findings[0].kind, CssFindingKind::InsecureImport);
         assert_eq!(res.report.findings[0].line, 1);
@@ -1174,7 +1214,8 @@ mod tests {
             "a { background: url(http://insecure.test/a.png); }\n",
             "b { background: url(//proto-rel.test/b.png); }\n",
             "c { background: url(javascript:alert(1)); }\n",
-            "d { background: url(\"java\nscript:alert(1)\"); }\n",
+            "d { background: url(\"java\\\nscript:alert(1)\"); }\n",
+            "d2 { background: url(\"java\\0ascript:alert(1)\"); }\n",
             "e { background: u\\72l(\"\\6a avascript:alert(1)\"); }\n",
             "f { background: url(file:///etc/passwd); }\n",
             "g { background: url(tauri://localhost/secret); }\n",
@@ -1185,15 +1226,17 @@ mod tests {
             "l { background: url(data:image/png;base64,iVBORw0KGgo=); }\n",
             "m { background: src(\"https://lh3.googleusercontent.com/cover.jpg\"); }\n",
             "n { background: url(images/local-bg.png); }\n",
+            "o { background: url(\"broken\nline\"); color: #123; }\n",
         );
         let res = sanitize_css(css);
-        assert_eq!(res.report.blocked_count, 9);
+        assert_eq!(res.report.blocked_count, 10);
         assert_eq!(res.report.warning_count, 1);
         assert!(res.css.contains("url(#clip-shape)"));
         assert!(res.css.contains("url(https://music.youtube.com/img/logo.png)"));
         assert!(res.css.contains("url(data:image/png;base64,iVBORw0KGgo=)"));
         assert!(res.css.contains("url(images/local-bg.png)"));
         assert!(res.css.contains("src(\"https://lh3.googleusercontent.com/cover.jpg\")"));
+        assert!(res.css.contains("color: #123;"));
         assert!(!res.css.contains("insecure.test"));
         assert!(!res.css.contains("proto-rel.test"));
         assert!(!res.css.contains("alert(1)"));
@@ -1230,10 +1273,10 @@ mod tests {
     fn blocks_legacy_active_constructs_without_false_positives() {
         let css = concat!(
             "div {\n",
-            "  width: exp\\72ession(alert(1));\n",
+            "  width: exp\\72 ession(alert(1));\n",
             "  scroll-behavior: smooth;\n",
             "  --behavior: 10;\n",
-            "  be\\68avior: url(evil.htc);\n",
+            "  be\\68 avior: url(evil.htc);\n",
             "  -moz-binding: url(\"http://evil.com/xbl.xml#x\");\n",
             "}\n",
             ".behavior:hover { color: red; }\n",
