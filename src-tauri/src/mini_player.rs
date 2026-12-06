@@ -187,7 +187,7 @@ pub fn toggle(app: &AppHandle) -> bool {
         let saved = state.mini_player.exit();
         apply_css_to_main(app, false);
         let _ = win.set_always_on_top(false);
-        let _ = win.set_min_inner_size(Some(LogicalSize::new(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)));
+        let _ = win.set_min_size(Some(LogicalSize::new(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)));
 
         if let Some(geom) = saved {
             let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
@@ -223,7 +223,7 @@ pub fn toggle(app: &AppHandle) -> bool {
         let _ = win.unmaximize();
     }
 
-    let _ = win.set_min_inner_size(Some(LogicalSize::new(MINI_MIN_WIDTH, MINI_MIN_HEIGHT)));
+    let _ = win.set_min_size(Some(LogicalSize::new(MINI_MIN_WIDTH, MINI_MIN_HEIGHT)));
     let _ = win.set_size(LogicalSize::new(MINI_WIDTH, MINI_HEIGHT));
     let _ = win.set_always_on_top(true);
 
