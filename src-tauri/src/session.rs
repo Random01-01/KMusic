@@ -85,6 +85,8 @@ pub fn perform_clear_session(app: &AppHandle) -> Result<(), String> {
         state.scrobbler.clear_playback();
         state.adaptive.clear_session();
     }
+    crate::theater::exit_if_active(app);
+    crate::theater::exit_fullscreen_if_active(app);
 
     let win = app
         .get_webview_window("main")
@@ -92,6 +94,7 @@ pub fn perform_clear_session(app: &AppHandle) -> Result<(), String> {
     win.clear_all_browsing_data().map_err(|e| e.to_string())?;
 
     tray::show_main(app);
+    tray::refresh_menu(app);
     let ytm_url: tauri::Url = YTM_URL.parse().map_err(|e| format!("invalid YTM_URL: {e}"))?;
     win.navigate(ytm_url).map_err(|e| e.to_string())?;
     Ok(())

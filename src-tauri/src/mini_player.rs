@@ -175,7 +175,41 @@ pub fn reapply(app: &AppHandle) {
     apply_css_to_main(app, state.mini_player.is_active());
 }
 
+pub fn exit_if_active(app: &AppHandle) -> bool {
+    let Some(win) = app.get_webview_window("main") else {
+        return false;
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
+    };
+    if !state.mini_player.is_active() {
+        return false;
+    }
+
+    let saved = state.mini_player.exit();
+    apply_css_to_main(app, false);
+    let _ = win.set_always_on_top(false);
+    let _ = win.set_min_size(Some(LogicalSize::new(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)));
+
+    if let Some(geom) = saved {
+        let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
+        let _ = win.set_position(PhysicalPosition::new(geom.x, geom.y));
+        if geom.maximized {
+            let _ = win.maximize();
+        }
+    } else {
+        let _ = win.set_size(LogicalSize::new(NORMAL_DEFAULT_WIDTH, NORMAL_DEFAULT_HEIGHT));
+    }
+
+    tray::refresh_menu(app);
+    true
+}
+
 pub fn toggle(app: &AppHandle) -> bool {
+    if exit_if_active(app) {
+        return false;
+    }
+
     let Some(win) = app.get_webview_window("main") else {
         return false;
     };
@@ -183,25 +217,8 @@ pub fn toggle(app: &AppHandle) -> bool {
         return false;
     };
 
-    if state.mini_player.is_active() {
-        let saved = state.mini_player.exit();
-        apply_css_to_main(app, false);
-        let _ = win.set_always_on_top(false);
-        let _ = win.set_min_size(Some(LogicalSize::new(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)));
-
-        if let Some(geom) = saved {
-            let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
-            let _ = win.set_position(PhysicalPosition::new(geom.x, geom.y));
-            if geom.maximized {
-                let _ = win.maximize();
-            }
-        } else {
-            let _ = win.set_size(LogicalSize::new(NORMAL_DEFAULT_WIDTH, NORMAL_DEFAULT_HEIGHT));
-        }
-
-        tray::refresh_menu(app);
-        return false;
-    }
+    crate::theater::exit_if_active(app);
+    crate::theater::exit_fullscreen_if_active(app);
 
     let maximized = win.is_maximized().unwrap_or(false);
     let saved = match (win.inner_size(), win.outer_position()) {

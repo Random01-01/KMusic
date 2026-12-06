@@ -10,6 +10,7 @@ mod scrobbler;
 mod session;
 mod shortcuts;
 mod taskbar;
+mod theater;
 mod themes;
 mod tray;
 
@@ -28,6 +29,7 @@ use discord::{DiscordHandle, MediaSnapshot};
 use mini_player::MiniPlayerState;
 use scrobbler::{ScrobblerHandle, ScrobblerStatus};
 use taskbar::TaskbarHandle;
+use theater::TheaterState;
 use themes::{QuickCssState, ThemesPanelState};
 
 pub(crate) const YTM_URL: &str = "https://music.youtube.com/";
@@ -41,6 +43,7 @@ pub struct AppState {
     pub scrobbler: ScrobblerHandle,
     pub mini_player: MiniPlayerState,
     pub taskbar: TaskbarHandle,
+    pub theater: TheaterState,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
@@ -221,6 +224,30 @@ fn kmusic_toggle_mini_player(app: AppHandle, webview: Webview) -> Result<bool, S
         return Err("forbidden origin".into());
     }
     Ok(mini_player::toggle(&app))
+}
+
+#[tauri::command]
+fn kmusic_get_theater_css(webview: Webview, state: State<'_, AppState>) -> Result<String, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(state.theater.current_css().to_string())
+}
+
+#[tauri::command]
+fn kmusic_toggle_theater(app: AppHandle, webview: Webview) -> Result<bool, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(theater::toggle(&app))
+}
+
+#[tauri::command]
+fn kmusic_toggle_fullscreen(app: AppHandle, webview: Webview) -> Result<bool, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(theater::toggle_fullscreen(&app))
 }
 
 #[tauri::command]
@@ -718,6 +745,9 @@ pub fn run() {
             kmusic_get_adaptive_css,
             kmusic_get_mini_player_css,
             kmusic_toggle_mini_player,
+            kmusic_get_theater_css,
+            kmusic_toggle_theater,
+            kmusic_toggle_fullscreen,
             kmusic_update_media,
             kmusic_open_themes_panel,
             kmusic_open_quick_css_editor,
@@ -779,6 +809,7 @@ pub fn run() {
                 scrobbler,
                 mini_player: MiniPlayerState::default(),
                 taskbar: TaskbarHandle::new(),
+                theater: TheaterState::default(),
                 _watcher: Mutex::new(watcher),
             });
 
@@ -800,6 +831,7 @@ pub fn run() {
                             state.adaptive.reapply();
                         }
                         mini_player::reapply(&app_handle);
+                        theater::reapply(&app_handle);
                     }
                 })
                 .build()?;

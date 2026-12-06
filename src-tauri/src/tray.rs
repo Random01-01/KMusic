@@ -66,13 +66,19 @@ fn toggle_main(app: &AppHandle) {
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let (config_dir, cfg, mini_player_active) = match app.try_state::<AppState>() {
+    let (config_dir, cfg, mini_player_active, theater_active) = match app.try_state::<AppState>() {
         Some(state) => {
             let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
-            (state.config_dir.clone(), cfg, state.mini_player.is_active())
+            (
+                state.config_dir.clone(),
+                cfg,
+                state.mini_player.is_active(),
+                state.theater.is_active(),
+            )
         }
-        None => (std::path::PathBuf::new(), AppConfig::default(), false),
+        None => (std::path::PathBuf::new(), AppConfig::default(), false, false),
     };
+    let fullscreen_active = crate::theater::is_fullscreen(app);
 
     let show = MenuItem::with_id(app, "show", "Show / Hide KMusic", true, None::<&str>)?;
     let mini_player = CheckMenuItem::with_id(
@@ -81,6 +87,22 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         "Mini-Player (Always-on-Top)  Ctrl+Shift+M",
         true,
         mini_player_active,
+        None::<&str>,
+    )?;
+    let theater_mode = CheckMenuItem::with_id(
+        app,
+        "theater_mode",
+        "Theater / Lyrics Mode  Ctrl+Shift+L",
+        true,
+        theater_active,
+        None::<&str>,
+    )?;
+    let fullscreen = CheckMenuItem::with_id(
+        app,
+        "fullscreen",
+        "Fullscreen  F11",
+        true,
+        fullscreen_active,
         None::<&str>,
     )?;
 
@@ -218,6 +240,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &[
             &show,
             &mini_player,
+            &theater_mode,
+            &fullscreen,
             &PredefinedMenuItem::separator(app)?,
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
@@ -242,6 +266,12 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "show" => toggle_main(app),
         "mini_player" => {
             crate::mini_player::toggle(app);
+        }
+        "theater_mode" => {
+            crate::theater::toggle(app);
+        }
+        "fullscreen" => {
+            crate::theater::toggle_fullscreen(app);
         }
         "clear_session" => {
             crate::session::request_clear_session(app.clone());
