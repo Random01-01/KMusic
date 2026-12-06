@@ -6,11 +6,13 @@
   }
 
   const STYLE_ID = "kmusic-themes";
+  const FILTER_STYLE_ID = "kmusic-filter-style";
   const ADAPTIVE_STYLE_ID = "kmusic-adaptive";
   const CHROME_STYLE_ID = "kmusic-chrome";
   const THEATER_STYLE_ID = "kmusic-theater";
   const MINI_PLAYER_STYLE_ID = "kmusic-mini-player";
   const TITLEBAR_ID = "kmusic-titlebar";
+  const FILTER_BAR_ID = "kmusic-playlist-filter";
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   function applyCss(css) {
@@ -22,6 +24,7 @@
         el.id = STYLE_ID;
         const container = document.head || document.documentElement;
         const nextEl =
+          document.getElementById(STYLE_ID) ||
           document.getElementById(ADAPTIVE_STYLE_ID) ||
           document.getElementById(CHROME_STYLE_ID) ||
           document.getElementById(THEATER_STYLE_ID) ||
@@ -156,6 +159,10 @@
       { tag: "rect", attrs: { x: 8, y: 7.8, width: 4.4, height: 3.4, rx: 0.7 } },
     ],
     scrobbling: [{ tag: "polyline", attrs: { points: "1.8 8 4 8 5.8 4 8.2 12 10.2 6.5 11.8 8 14.2 8" } }],
+    search: [
+      { tag: "circle", attrs: { cx: 6.8, cy: 6.8, r: 4.3 } },
+      { tag: "line", attrs: { x1: 10.1, y1: 10.1, x2: 14, y2: 14 } },
+    ],
     minimize: [{ tag: "line", attrs: { x1: 3.5, y1: 8, x2: 12.5, y2: 8 } }],
     maximize: [{ tag: "rect", attrs: { x: 3.5, y: 3.5, width: 9, height: 9, rx: 0.8 } }],
     restore: [
@@ -495,6 +502,224 @@
 
   window.__KMUSIC_MEDIA_ACTION__ = triggerMediaAction;
 
+  // Local DOM-only playlist track filter (zero network/InnerTube calls)
+  const FILTER_BASE_CSS =
+    "#kmusic-playlist-filter{display:flex;align-items:center;gap:8px;margin:12px 0 10px;padding:6px 12px;max-width:420px;border-radius:999px;background:var(--kmusic-surface,rgba(255,255,255,0.06));border:1px solid var(--kmusic-border,rgba(255,255,255,0.12));color:var(--kmusic-text-muted,#aaa);box-sizing:border-box}" +
+    ".kmusic-pf-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}" +
+    ".kmusic-pf-icon svg{width:15px;height:15px;display:block}" +
+    ".kmusic-pf-input{flex:1 1 auto;min-width:0;background:transparent;border:none;outline:none;color:var(--kmusic-text,#fff);font-size:13px;font-family:inherit}" +
+    ".kmusic-pf-input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}" +
+    ".kmusic-pf-count{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}" +
+    ".kmusic-pf-clear{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border-radius:999px;background:rgba(128,138,160,0.16);border:none;color:inherit;cursor:pointer;flex-shrink:0}" +
+    ".kmusic-pf-clear[hidden]{display:none !important}" +
+    ".kmusic-pf-clear svg{width:12px;height:12px;display:block}" +
+    'ytmusic-responsive-list-item-renderer[data-kmusic-filtered="hidden"]{display:none !important}';
+
+  let activeFilterShelf = null;
+  let filterRefs = null;
+  let filterObserver = null;
+  let filterRafId = null;
+  let lastFilterPath = "";
+
+  function ensureFilterBaseCss() {
+    if (document.getElementById(FILTER_STYLE_ID)) {
+      return;
+    }
+    const container = document.head || document.documentElement;
+    if (!container) {
+      return;
+    }
+    const el = document.createElement("style");
+    el.id = FILTER_STYLE_ID;
+    el.textContent = FILTER_BASE_CSS;
+    const themesEl =
+      document.getElementById(STYLE_ID) ||
+      document.getElementById(ADAPTIVE_STYLE_ID) ||
+      document.getElementById(CHROME_STYLE_ID);
+    if (themesEl && themesEl.parentNode === container) {
+      container.insertBefore(el, themesEl);
+    } else {
+      container.appendChild(el);
+    }
+  }
+
+  function normalizeFilterText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function disconnectFilterObserver() {
+    if (filterObserver) {
+      filterObserver.disconnect();
+      filterObserver = null;
+    }
+    if (filterRafId !== null) {
+      window.cancelAnimationFrame(filterRafId);
+      filterRafId = null;
+    }
+  }
+
+  function schedulePlaylistFilter() {
+    if (filterRafId !== null) {
+      return;
+    }
+    filterRafId = window.requestAnimationFrame(() => {
+      filterRafId = null;
+      applyPlaylistFilter();
+    });
+  }
+
+  function syncFilterObserver(hasQuery) {
+    if (!hasQuery || !activeFilterShelf) {
+      disconnectFilterObserver();
+      return;
+    }
+    if (filterObserver) {
+      return;
+    }
+    filterObserver = new MutationObserver(() => {
+      schedulePlaylistFilter();
+    });
+    filterObserver.observe(activeFilterShelf, { childList: true, subtree: true });
+  }
+
+  function applyPlaylistFilter() {
+    if (!activeFilterShelf || !filterRefs) {
+      return;
+    }
+    const query = normalizeFilterText(filterRefs.input.value);
+    const hasQuery = query.length > 0;
+    const rows = activeFilterShelf.querySelectorAll("ytmusic-responsive-list-item-renderer");
+    let matched = 0;
+
+    for (const row of rows) {
+      if (!hasQuery) {
+        row.removeAttribute("data-kmusic-filtered");
+        matched += 1;
+        continue;
+      }
+      const haystack = normalizeFilterText(row.textContent);
+      if (haystack.includes(query)) {
+        row.removeAttribute("data-kmusic-filtered");
+        matched += 1;
+      } else {
+        row.setAttribute("data-kmusic-filtered", "hidden");
+      }
+    }
+
+    filterRefs.count.textContent = hasQuery ? `${matched} / ${rows.length}` : "";
+    filterRefs.clearBtn.hidden = !hasQuery;
+    syncFilterObserver(hasQuery);
+  }
+
+  function resetPlaylistFilter() {
+    disconnectFilterObserver();
+    if (activeFilterShelf) {
+      const hiddenRows = activeFilterShelf.querySelectorAll(
+        'ytmusic-responsive-list-item-renderer[data-kmusic-filtered="hidden"]',
+      );
+      for (const row of hiddenRows) {
+        row.removeAttribute("data-kmusic-filtered");
+      }
+    }
+    const existing = document.getElementById(FILTER_BAR_ID);
+    if (existing) {
+      existing.remove();
+    }
+    activeFilterShelf = null;
+    filterRefs = null;
+  }
+
+  function syncPlaylistFilter() {
+    try {
+      const currentUrl = window.location.pathname + window.location.search;
+      if (window.location.pathname !== "/playlist") {
+        lastFilterPath = currentUrl;
+        resetPlaylistFilter();
+        return null;
+      }
+
+      const shelf = document.querySelector(
+        "ytmusic-browse-response ytmusic-playlist-shelf-renderer",
+      );
+      if (!shelf || !shelf.parentNode) {
+        resetPlaylistFilter();
+        return null;
+      }
+
+      const existingBar = document.getElementById(FILTER_BAR_ID);
+      if (
+        shelf === activeFilterShelf &&
+        existingBar &&
+        filterRefs &&
+        filterRefs.bar === existingBar &&
+        lastFilterPath === currentUrl
+      ) {
+        return filterRefs.input;
+      }
+
+      lastFilterPath = currentUrl;
+      resetPlaylistFilter();
+      ensureFilterBaseCss();
+
+      const bar = document.createElement("div");
+      bar.id = FILTER_BAR_ID;
+      bar.setAttribute("role", "search");
+
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "kmusic-pf-icon";
+      iconWrap.setAttribute("aria-hidden", "true");
+      iconWrap.appendChild(createIconSvg(ICON_SHAPES.search, "1.5"));
+
+      const input = document.createElement("input");
+      input.type = "search";
+      input.className = "kmusic-pf-input";
+      input.placeholder = "Filter loaded tracks... (Ctrl+Shift+F)";
+      input.setAttribute("aria-label", "Filter loaded tracks");
+
+      const count = document.createElement("span");
+      count.className = "kmusic-pf-count";
+
+      const clearBtn = createTitlebarButton(
+        "kmusic-pf-clear",
+        "Clear filter (Esc)",
+        "close",
+        "1.5",
+        () => {
+          input.value = "";
+          applyPlaylistFilter();
+          input.focus();
+        },
+      );
+      clearBtn.hidden = true;
+
+      input.addEventListener("input", applyPlaylistFilter);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && input.value) {
+          event.preventDefault();
+          event.stopPropagation();
+          input.value = "";
+          applyPlaylistFilter();
+        }
+      });
+
+      bar.append(iconWrap, input, count, clearBtn);
+      shelf.parentNode.insertBefore(bar, shelf);
+
+      activeFilterShelf = shelf;
+      filterRefs = { bar, input, count, clearBtn };
+      return input;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  window.addEventListener("yt-navigate-finish", syncPlaylistFilter);
+  window.addEventListener("popstate", syncPlaylistFilter);
+
   function invokeTauri(cmd, args) {
     try {
       const internals = window.__TAURI_INTERNALS__;
@@ -536,6 +761,7 @@
         applyMiniPlayerCss(css);
       }
     });
+    syncPlaylistFilter();
   }
 
   if (document.readyState === "loading") {
@@ -582,6 +808,14 @@
         event.preventDefault();
         event.stopPropagation();
         invokeTauri("kmusic_toggle_theater");
+      } else if (key === "f") {
+        const input = syncPlaylistFilter();
+        if (input) {
+          event.preventDefault();
+          event.stopPropagation();
+          input.focus();
+          input.select();
+        }
       }
     },
     true,
@@ -594,6 +828,7 @@
 
   function pollMedia() {
     try {
+      syncPlaylistFilter();
       const ms = navigator.mediaSession;
       const meta = ms && ms.metadata;
       if (!meta || !meta.title) {

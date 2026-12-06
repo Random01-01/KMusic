@@ -9,8 +9,12 @@
 html[dark] {
   --kmusic-bg: #f6f6f8;
   --kmusic-surface: #ffffff;
+  --kmusic-sidebar: #ffffff;
   --kmusic-bar: rgba(255, 255, 255, 0.9);
+  --kmusic-border: rgba(22, 22, 29, 0.1);
   --kmusic-accent: #d6204a;
+  --kmusic-accent-hover: #e5395e;
+  --kmusic-accent-rgb: 214, 32, 74;
   --kmusic-text: #16161d;
   --kmusic-text-muted: #5b5b66;
   --ytmusic-general-background-a: #f6f6f8 !important;

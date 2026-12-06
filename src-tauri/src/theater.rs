@@ -33,7 +33,7 @@ ytmusic-app-layout[player-page-open] ytmusic-player-page {
   z-index: 2 !important;
   background: radial-gradient(
       ellipse at 28% 35%,
-      var(--kmusic-bg-tint, rgba(255, 59, 92, 0.14)) 0%,
+      var(--kmusic-bg-tint, rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.14)) 0%,
       transparent 65%
     ),
     var(--kmusic-bg, #09090d) !important;
@@ -115,7 +115,7 @@ ytmusic-app-layout[player-page-open]
   line-height: 1.65 !important;
   font-weight: 500 !important;
   letter-spacing: -0.01em !important;
-  color: rgba(255, 255, 255, 0.94) !important;
+  color: var(--kmusic-text, rgba(255, 255, 255, 0.94)) !important;
   max-width: 36ch !important;
   white-space: pre-line !important;
 }
@@ -137,7 +137,7 @@ ytmusic-app-layout[player-page-open] ytmusic-player-page ytmusic-message-rendere
 ytmusic-app-layout[player-page-open] ytmusic-player-bar {
   background: var(--kmusic-bar, rgba(14, 14, 20, 0.84)) !important;
   backdrop-filter: blur(20px) saturate(140%) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-top: 1px solid var(--kmusic-border, rgba(255, 255, 255, 0.08)) !important;
 }
 
 @media (max-width: 900px) {

@@ -112,6 +112,37 @@ ytmusic-search-box input.ytmusic-search-box {
   color: var(--kmusic-text) !important;
 }
 
+ytmusic-search-box[opened] #suggestion-list.ytmusic-search-box,
+ytmusic-search-suggestions-section {
+  background-color: var(--kmusic-surface-elevated) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48) !important;
+  overflow: hidden !important;
+}
+
+ytmusic-search-suggestion {
+  background-color: transparent !important;
+  color: var(--kmusic-text) !important;
+  transition: background-color 120ms ease !important;
+}
+
+ytmusic-search-suggestion:hover,
+ytmusic-search-suggestion[selected],
+ytmusic-search-suggestion[aria-selected="true"] {
+  background-color: var(--kmusic-row-hover) !important;
+}
+
+ytmusic-search-suggestion .suggestion-text,
+ytmusic-search-suggestion yt-formatted-string {
+  color: var(--kmusic-text) !important;
+}
+
+ytmusic-search-suggestion .bold-text,
+ytmusic-search-suggestion .secondary-text {
+  color: var(--kmusic-text-muted) !important;
+}
+
 /* Fixed clean sidebar (no !important on --ytmusic-guide-width so compact_sidebar works) */
 ytmusic-app-layout {
   --ytmusic-guide-width: 232px;
@@ -527,6 +558,65 @@ ytmusic-player-bar .right-controls yt-icon-button[active] {
   ytmusic-player-bar .time-info {
     display: none !important;
   }
+}
+
+/* Local DOM-only playlist track filter bar */
+#kmusic-playlist-filter {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 12px 0 10px !important;
+  padding: 6px 12px !important;
+  max-width: 420px !important;
+  background-color: var(--kmusic-surface) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 999px !important;
+  color: var(--kmusic-text-muted) !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease !important;
+}
+
+#kmusic-playlist-filter:focus-within {
+  border-color: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.5) !important;
+  box-shadow: 0 0 0 2px rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.16) !important;
+  color: var(--kmusic-accent-hover) !important;
+}
+
+.kmusic-pf-input {
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  color: var(--kmusic-text) !important;
+  font-size: 0.88rem !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.kmusic-pf-input::placeholder {
+  color: var(--kmusic-text-muted) !important;
+}
+
+.kmusic-pf-count {
+  font-size: 0.75rem !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--kmusic-accent-hover) !important;
+  white-space: nowrap !important;
+}
+
+.kmusic-pf-clear {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid var(--kmusic-border) !important;
+  border-radius: 999px !important;
+  color: var(--kmusic-text-muted) !important;
+  cursor: pointer !important;
+}
+
+.kmusic-pf-clear:hover {
+  background: var(--kmusic-row-hover) !important;
+  color: var(--kmusic-text) !important;
+}
+
+ytmusic-responsive-list-item-renderer[data-kmusic-filtered="hidden"] {
+  display: none !important;
 }
 
 /* Thin subtle scrollbars */

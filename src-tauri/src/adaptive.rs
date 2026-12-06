@@ -63,10 +63,18 @@ impl AdaptivePalette {
         let Rgb { r: ar, g: ag, b: ab } = self.accent;
         let Rgb { r: tr, g: tg, b: tb } = self.bg_tint;
         let accent_hex = self.accent.to_hex();
+        let hover_hex = Rgb {
+            r: ar.saturating_add((255 - ar) / 5),
+            g: ag.saturating_add((255 - ag) / 5),
+            b: ab.saturating_add((255 - ab) / 5),
+        }
+        .to_hex();
         format!(
             "/* KMusic Adaptive Colors */\n\
-             :root {{\n\
+             :root,\n\
+             html[dark] {{\n\
                --kmusic-accent: {accent_hex};\n\
+               --kmusic-accent-hover: {hover_hex};\n\
                --kmusic-accent-rgb: {ar}, {ag}, {ab};\n\
                --kmusic-bg-tint: rgba({tr}, {tg}, {tb}, 0.42);\n\
                --kmusic-bg-tint-rgb: {tr}, {tg}, {tb};\n\
@@ -81,7 +89,7 @@ impl AdaptivePalette {
              }}\n\
              #progress-bar.ytmusic-player-bar {{\n\
                --paper-slider-active-color: var(--kmusic-accent) !important;\n\
-               --paper-slider-knob-color: var(--kmusic-accent) !important;\n\
+               --paper-slider-knob-color: var(--kmusic-accent-hover) !important;\n\
              }}\n"
         )
     }
@@ -696,7 +704,9 @@ mod tests {
         assert!(tint_l <= 0.25);
 
         let css = palette.to_css();
+        assert!(css.contains("html[dark]"));
         assert!(css.contains("--kmusic-accent: #"));
+        assert!(css.contains("--kmusic-accent-hover: #"));
         assert!(css.contains("--kmusic-bg-tint: rgba("));
         assert!(css.contains("ytmusic-player-bar"));
     }

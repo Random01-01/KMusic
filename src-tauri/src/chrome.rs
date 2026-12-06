@@ -126,7 +126,7 @@ ytmusic-player-page {
 }
 
 .kmusic-tb-btn:hover {
-  background: rgba(152, 144, 255, 0.14) !important;
+  background: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.14) !important;
   color: var(--kmusic-text, #eef2ff) !important;
 }
 
@@ -136,7 +136,7 @@ ytmusic-player-page {
 }
 
 .kmusic-tb-btn[data-active="true"] {
-  background: rgba(152, 144, 255, 0.2) !important;
+  background: rgba(var(--kmusic-accent-rgb, 152, 144, 255), 0.2) !important;
   color: var(--kmusic-accent, #9890ff) !important;
 }
 
@@ -148,7 +148,7 @@ ytmusic-player-page {
 }
 
 .kmusic-tb-win-btn:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(128, 138, 160, 0.16) !important;
   color: var(--kmusic-text, #eef2ff) !important;
 }
 

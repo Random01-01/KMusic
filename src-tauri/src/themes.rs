@@ -705,9 +705,18 @@ mod tests {
             "ytmusic-guide-renderer",
             "ytmusic-responsive-header-renderer",
             "ytmusic-responsive-list-item-renderer",
+            "ytmusic-search-suggestion",
+            "#kmusic-playlist-filter",
+            "data-kmusic-filtered",
         ] {
             assert!(DEFAULT_LIMUSIC_CSS.contains(marker), "missing marker: {marker}");
         }
+
+        let daylight = css_sanitize::sanitize_css(DEFAULT_DAYLIGHT_CSS);
+        assert_eq!(daylight.report.blocked_count, 0);
+        assert_eq!(daylight.report.warning_count, 0);
+        assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-sidebar"));
+        assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-border"));
     }
 
     #[test]
