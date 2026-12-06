@@ -1,6 +1,7 @@
 mod adaptive;
 mod autostart;
 mod config;
+mod css_sanitize;
 mod discord;
 mod mini_player;
 mod presets;
@@ -20,6 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use adaptive::AdaptiveHandle;
 use config::AppConfig;
+use css_sanitize::CssValidationReport;
 use discord::{DiscordHandle, MediaSnapshot};
 use mini_player::MiniPlayerState;
 use taskbar::TaskbarHandle;
@@ -257,11 +259,23 @@ fn kmusic_quick_css_get(
 }
 
 #[tauri::command]
-fn kmusic_quick_css_preview(app: AppHandle, webview: Webview, css: String) -> Result<(), String> {
+fn kmusic_quick_css_preview(
+    app: AppHandle,
+    webview: Webview,
+    css: String,
+) -> Result<CssValidationReport, String> {
     if !is_themes_window(&webview) {
         return Err("forbidden origin".into());
     }
     themes::apply_quick_css_preview(&app, &css)
+}
+
+#[tauri::command]
+fn kmusic_quick_css_validate(webview: Webview, css: String) -> Result<CssValidationReport, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    themes::validate_and_analyze_quick_css(&css)
 }
 
 #[tauri::command]
@@ -497,6 +511,7 @@ pub fn run() {
             kmusic_themes_open_quick_css,
             kmusic_quick_css_get,
             kmusic_quick_css_preview,
+            kmusic_quick_css_validate,
             kmusic_quick_css_save,
         ])
         .setup(|app| {

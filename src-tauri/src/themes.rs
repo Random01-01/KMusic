@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::config::AppConfig;
+use crate::css_sanitize::{self, CssValidationReport};
 use crate::presets::{self, BloatPresetEntry};
 use crate::{tray, AppState};
 
@@ -39,6 +40,7 @@ pub struct ThemeEntry {
     pub size_bytes: u64,
     pub oversized: bool,
     pub metadata: ThemeMetadata,
+    pub validation: CssValidationReport,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -57,6 +59,7 @@ pub struct QuickCssState {
     pub oversized: bool,
     pub max_css_bytes: usize,
     pub enabled: bool,
+    pub validation: CssValidationReport,
 }
 
 pub fn themes_dir(config_dir: &Path) -> PathBuf {
@@ -214,11 +217,22 @@ pub fn list_themes(config_dir: &Path, cfg: &AppConfig) -> Vec<ThemeEntry> {
         .map(|filename| {
             let path = tdir.join(&filename);
             let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            let oversized = size_bytes > MAX_CSS_BYTES as u64;
+            let (metadata, validation) = if !oversized {
+                if let Some(css) = read_css_bounded(&path) {
+                    (parse_metadata(&css), css_sanitize::analyze_css(&css))
+                } else {
+                    (read_metadata_bounded(&path), CssValidationReport::default())
+                }
+            } else {
+                (read_metadata_bounded(&path), CssValidationReport::default())
+            };
             ThemeEntry {
                 enabled: cfg.enabled_themes.iter().any(|t| t == &filename),
-                oversized: size_bytes > MAX_CSS_BYTES as u64,
+                oversized,
                 size_bytes,
-                metadata: read_metadata_bounded(&path),
+                metadata,
+                validation,
                 filename,
             }
         })
@@ -267,6 +281,11 @@ pub fn validate_quick_css(content: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn validate_and_analyze_quick_css(content: &str) -> Result<CssValidationReport, String> {
+    validate_quick_css(content)?;
+    Ok(css_sanitize::analyze_css(content))
+}
+
 pub fn read_quick_css(config_dir: &Path, cfg: &AppConfig) -> QuickCssState {
     ensure_seeded(config_dir);
     let path = quick_css_path(config_dir);
@@ -274,12 +293,18 @@ pub fn read_quick_css(config_dir: &Path, cfg: &AppConfig) -> QuickCssState {
     let oversized = size_bytes > MAX_CSS_BYTES as u64;
     let content =
         if oversized { String::new() } else { fs::read_to_string(&path).unwrap_or_default() };
+    let validation = if oversized {
+        CssValidationReport::default()
+    } else {
+        css_sanitize::analyze_css(&content)
+    };
     QuickCssState {
         content,
         size_bytes,
         oversized,
         max_css_bytes: MAX_CSS_BYTES,
         enabled: cfg.quick_css_enabled,
+        validation,
     }
 }
 
@@ -319,8 +344,17 @@ pub fn build_css_bundle_with_quick_css(
             continue;
         }
         if let Some(css) = read_css_bounded(&tdir.join(&theme.filename)) {
+            let sanitized = css_sanitize::sanitize_css(&css);
+            if sanitized.report.blocked_count > 0 || sanitized.report.warning_count > 0 {
+                tracing::warn!(
+                    theme = %theme.filename,
+                    blocked = sanitized.report.blocked_count,
+                    warnings = sanitized.report.warning_count,
+                    "sanitized CSS findings in enabled theme"
+                );
+            }
             out.push_str(&format!("/* theme: {} */\n", theme.filename));
-            out.push_str(&css);
+            out.push_str(&sanitized.css);
             out.push('\n');
         }
     }
@@ -336,8 +370,16 @@ pub fn build_css_bundle_with_quick_css(
             None => read_css_bounded(&quick_css_path(config_dir)),
         };
         if let Some(quick) = quick {
+            let sanitized = css_sanitize::sanitize_css(&quick);
+            if sanitized.report.blocked_count > 0 || sanitized.report.warning_count > 0 {
+                tracing::warn!(
+                    blocked = sanitized.report.blocked_count,
+                    warnings = sanitized.report.warning_count,
+                    "sanitized CSS findings in quick.css"
+                );
+            }
             out.push_str("/* quick.css */\n");
-            out.push_str(&quick);
+            out.push_str(&sanitized.css);
             out.push('\n');
         }
     }
@@ -367,13 +409,16 @@ pub fn reload_and_apply(app: &AppHandle) {
     apply_to_webview(app, &css);
 }
 
-pub fn apply_quick_css_preview(app: &AppHandle, preview_css: &str) -> Result<(), String> {
+pub fn apply_quick_css_preview(
+    app: &AppHandle,
+    preview_css: &str,
+) -> Result<CssValidationReport, String> {
     validate_quick_css(preview_css)?;
     let state = app.try_state::<AppState>().ok_or_else(|| "app state unavailable".to_string())?;
     let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
     let css = build_css_bundle_with_quick_css(&state.config_dir, &cfg, Some(preview_css));
     apply_to_webview(app, &css);
-    Ok(())
+    Ok(css_sanitize::analyze_css(preview_css))
 }
 
 pub fn notify_panel_refresh(app: &AppHandle) {
@@ -568,5 +613,47 @@ mod tests {
         assert!(!is_valid_theme_filename("sub/theme.css"));
         assert!(!is_valid_theme_filename("sub\\theme.css"));
         assert!(!is_valid_theme_filename("notes.txt"));
+    }
+
+    #[test]
+    fn sanitizes_themes_and_quick_css_and_reports_validation() {
+        let dir = std::env::temp_dir().join(format!("kmusic_sanitize_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        ensure_seeded(&dir);
+        let evil_theme = concat!(
+            "/* @name Evil Test */\n",
+            "@import url(\"http://evil.example/a.css\");\n",
+            "@font-face { font-family: X; src: url(\"https://fonts.gstatic.com/x.woff2\"); }\n",
+            "body { background: url(\"https://cdn.example.com/bg.png\"); }\n",
+        );
+        fs::write(themes_dir(&dir).join("evil.css"), evil_theme).expect("write evil theme");
+
+        let cfg = AppConfig {
+            enabled_themes: vec!["kmusic-clean.css".into(), "evil.css".into()],
+            ..AppConfig::default()
+        };
+
+        let listed = list_themes(&dir, &cfg);
+        let evil_entry = listed.iter().find(|t| t.filename == "evil.css").expect("evil entry");
+        assert_eq!(evil_entry.validation.blocked_count, 2);
+        assert_eq!(evil_entry.validation.warning_count, 1);
+
+        let evil_quick = "body { background: url(javascript:alert(1)); }";
+        write_quick_css(&dir, evil_quick).expect("write quick.css");
+        let quick_state = read_quick_css(&dir, &cfg);
+        assert_eq!(quick_state.validation.blocked_count, 1);
+
+        let bundle = build_css_bundle_with_quick_css(&dir, &cfg, None);
+        assert!(!bundle.contains("evil.example"));
+        assert!(!bundle.contains("fonts.gstatic.com"));
+        assert!(!bundle.contains("javascript:alert(1)"));
+        assert!(bundle.contains("https://cdn.example.com/bg.png"));
+
+        let preview_report = validate_and_analyze_quick_css("@import \"http://bad.test/x.css\";")
+            .expect("analyze valid-size quick css");
+        assert_eq!(preview_report.blocked_count, 1);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

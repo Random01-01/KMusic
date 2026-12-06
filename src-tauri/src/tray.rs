@@ -112,7 +112,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     } else {
         for entry in entries {
             let id = format!("{THEME_PREFIX}{}", entry.filename);
-            let label = entry.metadata.name.as_deref().unwrap_or(&entry.filename);
+            let base = entry.metadata.name.as_deref().unwrap_or(&entry.filename);
+            let label = if entry.validation.blocked_count > 0 {
+                format!("{base} [!]")
+            } else {
+                base.to_string()
+            };
             let item = CheckMenuItem::with_id(app, id, label, true, entry.enabled, None::<&str>)?;
             themes_sub = themes_sub.item(&item);
         }

@@ -35,6 +35,7 @@
   const editorBannerEl = document.getElementById("editor-banner");
   const editorBannerTextEl = document.getElementById("editor-banner-text");
   const btnQuickReloadDiskEl = document.getElementById("btn-quick-reload-disk");
+  const editorSecurityBannerEl = document.getElementById("editor-security-banner");
   const editorGutterEl = document.getElementById("editor-gutter");
   const quickCssHighlightEl = document.getElementById("quick-css-highlight");
   const quickCssCodeEl = document.getElementById("quick-css-code");
@@ -66,11 +67,14 @@
   let activeTab = "themes";
 
   let savedQuickCss = "";
+  let savedQuickCssValidation = null;
   let latestDiskQuickCss = "";
+  let quickCssValidation = null;
   let quickCssLoaded = false;
   let quickCssOversized = false;
   let externalChangePending = false;
   let previewTimer = null;
+  let validateTimer = null;
   let lastLineCount = 0;
 
   function invoke(cmd, args) {
@@ -220,6 +224,21 @@
       heading.appendChild(warn);
     }
 
+    const validation = entry.validation || null;
+    if (validation && validation.blocked_count > 0) {
+      const blockedPill = document.createElement("span");
+      blockedPill.className = "pill pill-error";
+      blockedPill.textContent = `${validation.blocked_count} blocked`;
+      heading.appendChild(blockedPill);
+    }
+    if (validation && validation.warning_count > 0) {
+      const warnPill = document.createElement("span");
+      warnPill.className = "pill pill-warn";
+      const count = validation.warning_count;
+      warnPill.textContent = `${count} warning${count === 1 ? "" : "s"}`;
+      heading.appendChild(warnPill);
+    }
+
     body.appendChild(heading);
 
     const metaRow = document.createElement("div");
@@ -247,6 +266,10 @@
       descEl.className = "theme-desc";
       descEl.textContent = entry.metadata.description;
       body.appendChild(descEl);
+    }
+
+    if (validation && Array.isArray(validation.findings) && validation.findings.length > 0) {
+      body.appendChild(buildValidationList(validation, "theme-alerts"));
     }
 
     main.appendChild(body);
@@ -880,6 +903,94 @@
     }
   }
 
+  function buildValidationList(report, className) {
+    const ul = document.createElement("ul");
+    ul.className = className;
+    ul.setAttribute("aria-label", "CSS security alerts");
+
+    const findings = Array.isArray(report.findings) ? report.findings : [];
+    const maxShown = 4;
+    const shown = findings.slice(0, maxShown);
+
+    for (const finding of shown) {
+      const item = document.createElement("li");
+      const isBlocked = finding.severity === "blocked";
+      item.className = isBlocked ? "theme-alert-item is-blocked" : "theme-alert-item is-warning";
+
+      const badge = document.createElement("span");
+      badge.className = "theme-alert-badge";
+      badge.textContent = isBlocked ? "Blocked" : "Warning";
+      item.appendChild(badge);
+
+      const msg = document.createElement("span");
+      msg.className = "theme-alert-msg";
+      msg.textContent = `Ln ${finding.line}: ${finding.message}`;
+      item.appendChild(msg);
+
+      if (finding.target) {
+        const target = document.createElement("code");
+        target.className = "file-chip";
+        target.textContent = finding.target;
+        item.appendChild(target);
+      }
+
+      ul.appendChild(item);
+    }
+
+    const totalFindings = (report.blocked_count || 0) + (report.warning_count || 0);
+    if (totalFindings > shown.length || report.truncated) {
+      const extra = Math.max(totalFindings - shown.length, findings.length - shown.length);
+      const more = document.createElement("li");
+      more.className = "theme-alert-more";
+      more.textContent = `+${extra} more CSS security finding${extra === 1 ? "" : "s"}.`;
+      ul.appendChild(more);
+    }
+
+    return ul;
+  }
+
+  function renderQuickCssSecurityBanner() {
+    editorSecurityBannerEl.replaceChildren();
+    if (
+      quickCssOversized ||
+      !quickCssValidation ||
+      ((quickCssValidation.blocked_count || 0) === 0 &&
+        (quickCssValidation.warning_count || 0) === 0)
+    ) {
+      editorSecurityBannerEl.hidden = true;
+      return;
+    }
+
+    const blocked = quickCssValidation.blocked_count || 0;
+    const warnings = quickCssValidation.warning_count || 0;
+    editorSecurityBannerEl.hidden = false;
+    editorSecurityBannerEl.className =
+      blocked > 0
+        ? "editor-banner editor-security-banner is-error"
+        : "editor-banner editor-security-banner is-warn";
+
+    const header = document.createElement("div");
+    header.className = "security-banner-header";
+    const parts = [];
+    if (blocked > 0) {
+      parts.push(`${blocked} blocked construct${blocked === 1 ? "" : "s"}`);
+    }
+    if (warnings > 0) {
+      parts.push(`${warnings} warning${warnings === 1 ? "" : "s"}`);
+    }
+    header.textContent =
+      blocked > 0
+        ? `${parts.join(", ")} in QuickCSS (blocked rules are neutralized before injection):`
+        : `${parts.join(", ")} in QuickCSS:`;
+    editorSecurityBannerEl.appendChild(header);
+
+    if (Array.isArray(quickCssValidation.findings) && quickCssValidation.findings.length > 0) {
+      editorSecurityBannerEl.appendChild(
+        buildValidationList(quickCssValidation, "security-banner-list"),
+      );
+    }
+  }
+
   function sendLivePreviewNow() {
     if (!quickCssLoaded || quickCssOversized || !panelState.quick_css_enabled) {
       return;
@@ -888,9 +999,43 @@
     if (getEditorValidationError(css)) {
       return;
     }
-    invoke("kmusic_quick_css_preview", { css }).catch((err) => {
-      setStatus(`Preview error: ${err && err.message ? err.message : String(err)}`);
-    });
+    invoke("kmusic_quick_css_preview", { css })
+      .then((report) => {
+        if (quickCssInputEl.value === css) {
+          quickCssValidation = report || null;
+          renderQuickCssSecurityBanner();
+        }
+      })
+      .catch((err) => {
+        setStatus(`Preview error: ${err && err.message ? err.message : String(err)}`);
+      });
+  }
+
+  function scheduleValidationOnly() {
+    if (validateTimer !== null) {
+      window.clearTimeout(validateTimer);
+      validateTimer = null;
+    }
+    if (!quickCssLoaded || quickCssOversized) {
+      return;
+    }
+    const css = quickCssInputEl.value;
+    if (getEditorValidationError(css)) {
+      quickCssValidation = null;
+      renderQuickCssSecurityBanner();
+      return;
+    }
+    validateTimer = window.setTimeout(() => {
+      validateTimer = null;
+      invoke("kmusic_quick_css_validate", { css })
+        .then((report) => {
+          if (quickCssInputEl.value === css) {
+            quickCssValidation = report || null;
+            renderQuickCssSecurityBanner();
+          }
+        })
+        .catch(() => {});
+    }, PREVIEW_DEBOUNCE_MS);
   }
 
   function scheduleLivePreview() {
@@ -898,11 +1043,18 @@
       window.clearTimeout(previewTimer);
       previewTimer = null;
     }
+    if (validateTimer !== null) {
+      window.clearTimeout(validateTimer);
+      validateTimer = null;
+    }
     if (!chkLivePreviewEl.checked || !panelState.quick_css_enabled || quickCssOversized) {
+      scheduleValidationOnly();
       return;
     }
     const css = quickCssInputEl.value;
     if (getEditorValidationError(css)) {
+      quickCssValidation = null;
+      renderQuickCssSecurityBanner();
       return;
     }
     previewTimer = window.setTimeout(() => {
@@ -945,12 +1097,15 @@
 
     if (!wasLoaded || diskOversized || !userDirty) {
       savedQuickCss = incoming;
+      savedQuickCssValidation = disk.validation || null;
+      quickCssValidation = savedQuickCssValidation;
       externalChangePending = false;
       if (quickCssInputEl.value !== incoming || !wasLoaded) {
         loadEditorBuffer(incoming);
       } else {
         updateEditorUi();
       }
+      renderQuickCssSecurityBanner();
     } else if (incoming !== savedQuickCss) {
       externalChangePending = true;
       updateEditorUi();
@@ -974,11 +1129,17 @@
       window.clearTimeout(previewTimer);
       previewTimer = null;
     }
+    if (validateTimer !== null) {
+      window.clearTimeout(validateTimer);
+      validateTimer = null;
+    }
     busy = true;
     try {
       const next = await invoke("kmusic_quick_css_save", { css });
       const persisted = next && typeof next.content === "string" ? next.content : css;
       savedQuickCss = persisted;
+      savedQuickCssValidation = next && next.validation ? next.validation : null;
+      quickCssValidation = savedQuickCssValidation;
       latestDiskQuickCss = persisted;
       externalChangePending = false;
       if (next && typeof next.enabled === "boolean") {
@@ -986,6 +1147,7 @@
         updateSummary();
       }
       updateEditorUi();
+      renderQuickCssSecurityBanner();
       setStatus("Saved quick.css and applied live.");
     } catch (err) {
       setStatus(`Failed to save quick.css: ${err && err.message ? err.message : String(err)}`);
@@ -1002,8 +1164,14 @@
       window.clearTimeout(previewTimer);
       previewTimer = null;
     }
+    if (validateTimer !== null) {
+      window.clearTimeout(validateTimer);
+      validateTimer = null;
+    }
     externalChangePending = false;
+    quickCssValidation = savedQuickCssValidation;
     loadEditorBuffer(savedQuickCss);
+    renderQuickCssSecurityBanner();
     await runAction("kmusic_themes_reload", {}, "Reverted unsaved QuickCSS changes.");
   }
 
@@ -1150,7 +1318,8 @@
     savedQuickCss = latestDiskQuickCss;
     externalChangePending = false;
     loadEditorBuffer(latestDiskQuickCss);
-    runAction("kmusic_themes_reload", {}, "Loaded quick.css from disk.");
+    scheduleValidationOnly();
+    runAction("kmusic_themes_reload", {}, "Loaded quick.css from disk.").then(() => refreshState());
   });
 
   chkLivePreviewEl.addEventListener("change", () => {

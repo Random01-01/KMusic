@@ -682,6 +682,72 @@ h1 {
   color: #ff9aab;
 }
 
+.theme-alerts,
+.security-banner-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.theme-alert-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.theme-alert-item.is-blocked {
+  background: rgba(255, 59, 92, 0.1);
+  border-color: rgba(255, 59, 92, 0.32);
+  color: #ff9aab;
+}
+
+.theme-alert-item.is-warning {
+  background: var(--warn-soft);
+  border-color: rgba(255, 176, 32, 0.32);
+  color: #ffd07a;
+}
+
+.theme-alert-badge {
+  font-weight: 700;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.theme-alert-msg {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.theme-alert-more {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  padding-left: 2px;
+}
+
+.editor-security-banner {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.security-banner-header {
+  font-weight: 600;
+}
+
+.security-banner-list {
+  margin-top: 0;
+}
+
 .editor-surface {
   flex: 1;
   min-height: 0;
