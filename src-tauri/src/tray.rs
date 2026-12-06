@@ -162,6 +162,24 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         cfg.discord_rpc_enabled,
         None::<&str>,
     )?;
+    let lastfm_scrobble = CheckMenuItem::with_id(
+        app,
+        "lastfm_scrobble",
+        "Last.fm Scrobbling",
+        true,
+        cfg.lastfm_scrobbling_enabled,
+        None::<&str>,
+    )?;
+    let listenbrainz_scrobble = CheckMenuItem::with_id(
+        app,
+        "listenbrainz_scrobble",
+        "ListenBrainz Scrobbling",
+        true,
+        cfg.listenbrainz_scrobbling_enabled,
+        None::<&str>,
+    )?;
+    let open_scrobbling =
+        MenuItem::with_id(app, "open_scrobbling", "Scrobbling Settings...", true, None::<&str>)?;
     let global_shortcuts = CheckMenuItem::with_id(
         app,
         "global_media_shortcuts",
@@ -205,6 +223,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::separator(app)?,
             &adaptive_colors,
             &discord_rpc,
+            &lastfm_scrobble,
+            &listenbrainz_scrobble,
+            &open_scrobbling,
             &global_shortcuts,
             &autostart,
             &minimize_to_tray,
@@ -229,6 +250,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "open_themes_panel" => crate::open_themes_panel(app),
         "open_presets_panel" => crate::open_presets_panel(app),
         "open_quick_css_editor" => crate::open_quick_css_editor(app),
+        "open_scrobbling" => crate::open_scrobbling_panel(app),
         "open_themes" => {
             if let Some(state) = app.try_state::<AppState>() {
                 let path = themes::themes_dir(&state.config_dir);
@@ -270,6 +292,36 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 state.discord.configure(cfg.discord_rpc_enabled, cfg.discord_app_id);
             }
             refresh_menu(app);
+        }
+        "lastfm_scrobble" => {
+            let updated = crate::update_config(app, |cfg| {
+                cfg.lastfm_scrobbling_enabled = !cfg.lastfm_scrobbling_enabled;
+            });
+            if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
+                let secrets = crate::dpapi::load_secrets(&state.config_dir);
+                state.scrobbler.configure(
+                    cfg.lastfm_scrobbling_enabled,
+                    cfg.listenbrainz_scrobbling_enabled,
+                    secrets,
+                );
+            }
+            refresh_menu(app);
+            themes::notify_panel_refresh(app);
+        }
+        "listenbrainz_scrobble" => {
+            let updated = crate::update_config(app, |cfg| {
+                cfg.listenbrainz_scrobbling_enabled = !cfg.listenbrainz_scrobbling_enabled;
+            });
+            if let (Some(state), Some(cfg)) = (app.try_state::<AppState>(), updated) {
+                let secrets = crate::dpapi::load_secrets(&state.config_dir);
+                state.scrobbler.configure(
+                    cfg.lastfm_scrobbling_enabled,
+                    cfg.listenbrainz_scrobbling_enabled,
+                    secrets,
+                );
+            }
+            refresh_menu(app);
+            themes::notify_panel_refresh(app);
         }
         "global_media_shortcuts" => {
             let updated = crate::update_config(app, |cfg| {

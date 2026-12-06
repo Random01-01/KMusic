@@ -19,10 +19,31 @@
   const tabPresetsEl = document.getElementById("tab-presets");
   const tabPresetsCountEl = document.getElementById("tab-presets-count");
   const tabQuickCssEl = document.getElementById("tab-quickcss");
+  const tabScrobblingEl = document.getElementById("tab-scrobbling");
   const tabDirtyDotEl = document.getElementById("tab-dirty-dot");
   const viewThemesEl = document.getElementById("view-themes");
   const viewPresetsEl = document.getElementById("view-presets");
   const viewQuickCssEl = document.getElementById("view-quickcss");
+  const viewScrobblingEl = document.getElementById("view-scrobbling");
+
+  const dpapiSupportPillEl = document.getElementById("dpapi-support-pill");
+  const lastfmToggleEl = document.getElementById("lastfm-toggle");
+  const lastfmStatusPillEl = document.getElementById("lastfm-status-pill");
+  const lastfmApiKeyEl = document.getElementById("lastfm-api-key");
+  const lastfmApiSecretEl = document.getElementById("lastfm-api-secret");
+  const lastfmSessionKeyEl = document.getElementById("lastfm-session-key");
+  const btnLastfmStartAuthEl = document.getElementById("btn-lastfm-start-auth");
+  const btnLastfmCompleteAuthEl = document.getElementById("btn-lastfm-complete-auth");
+  const btnLastfmSaveEl = document.getElementById("btn-lastfm-save");
+  const btnLastfmClearEl = document.getElementById("btn-lastfm-clear");
+
+  const listenbrainzToggleEl = document.getElementById("listenbrainz-toggle");
+  const listenbrainzStatusPillEl = document.getElementById("listenbrainz-status-pill");
+  const listenbrainzTokenEl = document.getElementById("listenbrainz-token");
+  const btnListenbrainzSaveEl = document.getElementById("btn-listenbrainz-save");
+  const btnListenbrainzClearEl = document.getElementById("btn-listenbrainz-clear");
+  const scrobbleLastTrackEl = document.getElementById("scrobble-last-track");
+  const scrobbleLastErrorEl = document.getElementById("scrobble-last-error");
   const presetGroupsEl = document.getElementById("preset-groups");
   const btnPresetsResetEl = document.getElementById("btn-presets-reset");
   const btnPresetsClearEl = document.getElementById("btn-presets-clear");
@@ -61,6 +82,16 @@
     quick_css_enabled: true,
     adaptive_colors_enabled: false,
     max_css_bytes: 512 * 1024,
+  };
+  let scrobblerStatus = {
+    lastfm_enabled: false,
+    lastfm_configured: false,
+    lastfm_auth_pending: false,
+    listenbrainz_enabled: false,
+    listenbrainz_configured: false,
+    dpapi_supported: true,
+    last_scrobble: null,
+    last_error: null,
   };
   let busy = false;
   let dragSourceFilename = null;
@@ -1224,35 +1255,123 @@
       nextTab = "presets";
     } else if (tab === "quickcss") {
       nextTab = "quickcss";
+    } else if (tab === "scrobbling") {
+      nextTab = "scrobbling";
     }
     activeTab = nextTab;
 
     const isThemes = nextTab === "themes";
     const isPresets = nextTab === "presets";
     const isQuickCss = nextTab === "quickcss";
+    const isScrobbling = nextTab === "scrobbling";
 
     tabThemesEl.setAttribute("aria-selected", String(isThemes));
     tabPresetsEl.setAttribute("aria-selected", String(isPresets));
     tabQuickCssEl.setAttribute("aria-selected", String(isQuickCss));
+    tabScrobblingEl.setAttribute("aria-selected", String(isScrobbling));
     viewThemesEl.hidden = !isThemes;
     viewPresetsEl.hidden = !isPresets;
     viewQuickCssEl.hidden = !isQuickCss;
+    viewScrobblingEl.hidden = !isScrobbling;
 
     if (isQuickCss) {
       window.requestAnimationFrame(() => {
         syncEditorScroll();
         quickCssInputEl.focus();
       });
+    } else if (isScrobbling) {
+      refreshScrobblerStatus();
     }
   }
 
   window.__KMUSIC_SELECT_TAB__ = selectTab;
 
+  function renderScrobblerStatus() {
+    const st = scrobblerStatus || {};
+    dpapiSupportPillEl.className = st.dpapi_supported ? "pill pill-default" : "pill pill-warn";
+    dpapiSupportPillEl.textContent = st.dpapi_supported ? "Windows DPAPI" : "DPAPI Unavailable";
+
+    lastfmToggleEl.setAttribute("aria-checked", String(Boolean(st.lastfm_enabled)));
+    listenbrainzToggleEl.setAttribute("aria-checked", String(Boolean(st.listenbrainz_enabled)));
+
+    if (st.lastfm_auth_pending) {
+      lastfmStatusPillEl.className = "pill pill-unsaved";
+      lastfmStatusPillEl.textContent = "Awaiting Browser Approval";
+    } else if (st.lastfm_configured) {
+      lastfmStatusPillEl.className = "pill pill-default";
+      lastfmStatusPillEl.textContent = "Configured";
+    } else {
+      lastfmStatusPillEl.className = "pill pill-version";
+      lastfmStatusPillEl.textContent = "Not Configured";
+    }
+    btnLastfmCompleteAuthEl.disabled = !Boolean(st.lastfm_auth_pending);
+
+    if (st.listenbrainz_configured) {
+      listenbrainzStatusPillEl.className = "pill pill-default";
+      listenbrainzStatusPillEl.textContent = "Configured";
+    } else {
+      listenbrainzStatusPillEl.className = "pill pill-version";
+      listenbrainzStatusPillEl.textContent = "Not Configured";
+    }
+
+    scrobbleLastTrackEl.textContent = st.last_scrobble
+      ? `Last scrobbled: ${st.last_scrobble}`
+      : "No tracks scrobbled in this session yet.";
+
+    if (st.last_error) {
+      scrobbleLastErrorEl.hidden = false;
+      scrobbleLastErrorEl.textContent = `Last error: ${st.last_error}`;
+    } else {
+      scrobbleLastErrorEl.hidden = true;
+      scrobbleLastErrorEl.textContent = "";
+    }
+  }
+
+  async function runScrobblerAction(cmd, args, successMessage, onSuccess) {
+    if (busy) {
+      return null;
+    }
+    busy = true;
+    try {
+      const next = await invoke(cmd, args);
+      if (next && typeof next === "object") {
+        scrobblerStatus = next;
+        renderScrobblerStatus();
+      }
+      if (typeof onSuccess === "function") {
+        onSuccess();
+      }
+      if (successMessage) {
+        setStatus(successMessage);
+      }
+      return next;
+    } catch (err) {
+      setStatus(`Error: ${err && err.message ? err.message : String(err)}`);
+      refreshScrobblerStatus();
+      return null;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function refreshScrobblerStatus() {
+    try {
+      const next = await invoke("kmusic_scrobbler_get_status");
+      if (next && typeof next === "object") {
+        scrobblerStatus = next;
+        renderScrobblerStatus();
+      }
+    } catch (_) {
+      // Ignore transient status refresh failures
+    }
+  }
+
   async function refreshState() {
     try {
-      const [themesNext, quickNext] = await Promise.all([
+      const [themesNext, quickNext, scrobbleNext] = await Promise.all([
         invoke("kmusic_themes_get_state"),
         invoke("kmusic_quick_css_get"),
+        invoke("kmusic_scrobbler_get_status"),
       ]);
       if (themesNext && Array.isArray(themesNext.themes)) {
         panelState = themesNext;
@@ -1260,6 +1379,10 @@
       }
       if (quickNext) {
         applyQuickCssDiskState(quickNext);
+      }
+      if (scrobbleNext && typeof scrobbleNext === "object") {
+        scrobblerStatus = scrobbleNext;
+        renderScrobblerStatus();
       }
       setStatus("Ready — changes apply live to YouTube Music.");
     } catch (err) {
@@ -1272,6 +1395,97 @@
   tabThemesEl.addEventListener("click", () => selectTab("themes"));
   tabPresetsEl.addEventListener("click", () => selectTab("presets"));
   tabQuickCssEl.addEventListener("click", () => selectTab("quickcss"));
+  tabScrobblingEl.addEventListener("click", () => selectTab("scrobbling"));
+
+  lastfmToggleEl.addEventListener("click", () => {
+    const msg = scrobblerStatus.lastfm_enabled
+      ? "Disabled Last.fm scrobbling."
+      : "Enabled Last.fm scrobbling.";
+    runScrobblerAction("kmusic_scrobbler_toggle", { provider: "lastfm" }, msg);
+  });
+
+  listenbrainzToggleEl.addEventListener("click", () => {
+    const msg = scrobblerStatus.listenbrainz_enabled
+      ? "Disabled ListenBrainz scrobbling."
+      : "Enabled ListenBrainz scrobbling.";
+    runScrobblerAction("kmusic_scrobbler_toggle", { provider: "listenbrainz" }, msg);
+  });
+
+  btnLastfmStartAuthEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_lastfm_start_auth",
+      {
+        apiKey: lastfmApiKeyEl.value,
+        apiSecret: lastfmApiSecretEl.value,
+      },
+      "Opened Last.fm in browser — approve access, then click Complete Authorization.",
+    );
+  });
+
+  btnLastfmCompleteAuthEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_lastfm_complete_auth",
+      {},
+      "Encrypted and saved Last.fm session via Windows DPAPI.",
+      () => {
+        lastfmApiKeyEl.value = "";
+        lastfmApiSecretEl.value = "";
+        lastfmSessionKeyEl.value = "";
+      },
+    );
+  });
+
+  btnLastfmSaveEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_save_lastfm",
+      {
+        apiKey: lastfmApiKeyEl.value,
+        apiSecret: lastfmApiSecretEl.value,
+        sessionKey: lastfmSessionKeyEl.value,
+      },
+      "Encrypted and saved Last.fm credentials via Windows DPAPI.",
+      () => {
+        lastfmApiKeyEl.value = "";
+        lastfmApiSecretEl.value = "";
+        lastfmSessionKeyEl.value = "";
+      },
+    );
+  });
+
+  btnLastfmClearEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_clear_credentials",
+      { provider: "lastfm" },
+      "Cleared Last.fm credentials and disabled Last.fm scrobbling.",
+      () => {
+        lastfmApiKeyEl.value = "";
+        lastfmApiSecretEl.value = "";
+        lastfmSessionKeyEl.value = "";
+      },
+    );
+  });
+
+  btnListenbrainzSaveEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_save_listenbrainz",
+      { token: listenbrainzTokenEl.value },
+      "Encrypted and saved ListenBrainz token via Windows DPAPI.",
+      () => {
+        listenbrainzTokenEl.value = "";
+      },
+    );
+  });
+
+  btnListenbrainzClearEl.addEventListener("click", () => {
+    runScrobblerAction(
+      "kmusic_scrobbler_clear_credentials",
+      { provider: "listenbrainz" },
+      "Cleared ListenBrainz token and disabled ListenBrainz scrobbling.",
+      () => {
+        listenbrainzTokenEl.value = "";
+      },
+    );
+  });
 
   btnPresetsResetEl.addEventListener("click", () => resetPresets(false));
   btnPresetsClearEl.addEventListener("click", () => resetPresets(true));
@@ -1354,10 +1568,17 @@
     } else if (event.shiftKey && key === "q") {
       event.preventDefault();
       selectTab("quickcss");
+    } else if (event.shiftKey && key === "s") {
+      event.preventDefault();
+      selectTab("scrobbling");
     }
   });
 
-  if (window.__KMUSIC_INITIAL_TAB__ === "presets" || window.__KMUSIC_INITIAL_TAB__ === "quickcss") {
+  if (
+    window.__KMUSIC_INITIAL_TAB__ === "presets" ||
+    window.__KMUSIC_INITIAL_TAB__ === "quickcss" ||
+    window.__KMUSIC_INITIAL_TAB__ === "scrobbling"
+  ) {
     selectTab(window.__KMUSIC_INITIAL_TAB__);
   }
 

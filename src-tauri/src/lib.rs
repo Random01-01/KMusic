@@ -3,8 +3,10 @@ mod autostart;
 mod config;
 mod css_sanitize;
 mod discord;
+mod dpapi;
 mod mini_player;
 mod presets;
+mod scrobbler;
 mod session;
 mod shortcuts;
 mod taskbar;
@@ -24,6 +26,7 @@ use config::AppConfig;
 use css_sanitize::CssValidationReport;
 use discord::{DiscordHandle, MediaSnapshot};
 use mini_player::MiniPlayerState;
+use scrobbler::{ScrobblerHandle, ScrobblerStatus};
 use taskbar::TaskbarHandle;
 use themes::{QuickCssState, ThemesPanelState};
 
@@ -35,6 +38,7 @@ pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub adaptive: AdaptiveHandle,
     pub discord: DiscordHandle,
+    pub scrobbler: ScrobblerHandle,
     pub mini_player: MiniPlayerState,
     pub taskbar: TaskbarHandle,
     pub _watcher: Mutex<Option<RecommendedWatcher>>,
@@ -108,6 +112,7 @@ enum PanelTab {
     Themes,
     Presets,
     QuickCss,
+    Scrobbling,
 }
 
 impl PanelTab {
@@ -116,6 +121,7 @@ impl PanelTab {
             Self::Themes => "themes",
             Self::Presets => "presets",
             Self::QuickCss => "quickcss",
+            Self::Scrobbling => "scrobbling",
         }
     }
 }
@@ -130,6 +136,10 @@ pub(crate) fn open_presets_panel(app: &AppHandle) {
 
 pub(crate) fn open_quick_css_editor(app: &AppHandle) {
     open_themes_panel_tab(app, PanelTab::QuickCss);
+}
+
+pub(crate) fn open_scrobbling_panel(app: &AppHandle) {
+    open_themes_panel_tab(app, PanelTab::Scrobbling);
 }
 
 fn open_themes_panel_tab(app: &AppHandle, tab: PanelTab) {
@@ -224,6 +234,7 @@ fn kmusic_update_media(
     }
     state.taskbar.set_playing(snapshot.playing);
     state.adaptive.update_artwork(snapshot.artwork_url.clone());
+    state.scrobbler.update_media(snapshot.clone());
     state.discord.update_media(snapshot);
     Ok(())
 }
@@ -476,6 +487,218 @@ fn kmusic_themes_open_quick_css(
     open_local_path(&app, &themes::quick_css_path(&state.config_dir))
 }
 
+fn configure_scrobbler_from_disk(state: &State<'_, AppState>, cfg: &AppConfig) {
+    let secrets = dpapi::load_secrets(&state.config_dir);
+    state.scrobbler.configure(
+        cfg.lastfm_scrobbling_enabled,
+        cfg.listenbrainz_scrobbling_enabled,
+        secrets,
+    );
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_get_status(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_toggle(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    provider: String,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let updated = match provider.as_str() {
+        "lastfm" => update_config(&app, |cfg| {
+            cfg.lastfm_scrobbling_enabled = !cfg.lastfm_scrobbling_enabled;
+        }),
+        "listenbrainz" => update_config(&app, |cfg| {
+            cfg.listenbrainz_scrobbling_enabled = !cfg.listenbrainz_scrobbling_enabled;
+        }),
+        _ => return Err("unknown scrobbler provider".into()),
+    }
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    configure_scrobbler_from_disk(&state, &updated);
+    tray::refresh_menu(&app);
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_save_listenbrainz(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let clean_token = scrobbler::validate_secret_field("ListenBrainz token", &token, 256)?;
+    let mut secrets = dpapi::load_secrets(&state.config_dir);
+    secrets.listenbrainz_token = clean_token;
+    dpapi::save_secrets(&state.config_dir, &secrets)?;
+
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    state.scrobbler.configure(
+        cfg.lastfm_scrobbling_enabled,
+        cfg.listenbrainz_scrobbling_enabled,
+        secrets,
+    );
+    tray::refresh_menu(&app);
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_save_lastfm(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    api_key: String,
+    api_secret: String,
+    session_key: String,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let clean_key = scrobbler::validate_ascii_token_field("Last.fm API key", &api_key, 128)?;
+    let clean_secret =
+        scrobbler::validate_ascii_token_field("Last.fm API secret", &api_secret, 128)?;
+    let clean_sk =
+        scrobbler::validate_ascii_token_field("Last.fm session key", &session_key, 128)?;
+
+    state.scrobbler.clear_lastfm_auth_pending();
+    let mut secrets = dpapi::load_secrets(&state.config_dir);
+    secrets.lastfm_api_key = clean_key;
+    secrets.lastfm_api_secret = clean_secret;
+    secrets.lastfm_session_key = clean_sk;
+    dpapi::save_secrets(&state.config_dir, &secrets)?;
+
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    state.scrobbler.configure(
+        cfg.lastfm_scrobbling_enabled,
+        cfg.listenbrainz_scrobbling_enabled,
+        secrets,
+    );
+    tray::refresh_menu(&app);
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_lastfm_start_auth(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    api_key: String,
+    api_secret: String,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let clean_key = scrobbler::validate_ascii_token_field("Last.fm API key", &api_key, 128)?;
+    let clean_secret =
+        scrobbler::validate_ascii_token_field("Last.fm API secret", &api_secret, 128)?;
+
+    let (token, auth_url) = scrobbler::lastfm_request_auth_token(&clean_key, &clean_secret)?;
+    if !auth_url.starts_with("https://www.last.fm/api/auth/") {
+        return Err("unexpected Last.fm authorization URL".into());
+    }
+    app.opener().open_url(&auth_url, None::<&str>).map_err(|e| e.to_string())?;
+    state.scrobbler.set_lastfm_auth_pending(clean_key, clean_secret, token);
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_lastfm_complete_auth(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let (api_key, api_secret, token) = state.scrobbler.take_lastfm_auth_pending()?;
+    let session_key = match scrobbler::lastfm_exchange_session(&api_key, &api_secret, &token) {
+        Ok(sk) => sk,
+        Err(e) => {
+            state.scrobbler.record_error(e.clone());
+            return Err(e);
+        }
+    };
+
+    let mut secrets = dpapi::load_secrets(&state.config_dir);
+    secrets.lastfm_api_key = api_key;
+    secrets.lastfm_api_secret = api_secret;
+    secrets.lastfm_session_key = session_key;
+    dpapi::save_secrets(&state.config_dir, &secrets)?;
+
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    state.scrobbler.configure(
+        cfg.lastfm_scrobbling_enabled,
+        cfg.listenbrainz_scrobbling_enabled,
+        secrets,
+    );
+    tray::refresh_menu(&app);
+    Ok(state.scrobbler.status())
+}
+
+#[tauri::command]
+fn kmusic_scrobbler_clear_credentials(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    provider: String,
+) -> Result<ScrobblerStatus, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let mut secrets = dpapi::load_secrets(&state.config_dir);
+    match provider.as_str() {
+        "lastfm" => {
+            secrets.lastfm_api_key.clear();
+            secrets.lastfm_api_secret.clear();
+            secrets.lastfm_session_key.clear();
+            state.scrobbler.clear_lastfm_auth_pending();
+        }
+        "listenbrainz" => {
+            secrets.listenbrainz_token.clear();
+        }
+        "all" => {
+            secrets = dpapi::ScrobbleSecrets::default();
+            state.scrobbler.clear_lastfm_auth_pending();
+        }
+        _ => return Err("unknown scrobbler provider".into()),
+    }
+    dpapi::save_secrets(&state.config_dir, &secrets)?;
+
+    let updated = update_config(&app, |cfg| {
+        if provider == "lastfm" || provider == "all" {
+            cfg.lastfm_scrobbling_enabled = false;
+        }
+        if provider == "listenbrainz" || provider == "all" {
+            cfg.listenbrainz_scrobbling_enabled = false;
+        }
+    })
+    .ok_or_else(|| "app state unavailable".to_string())?;
+
+    state.scrobbler.configure(
+        updated.lastfm_scrobbling_enabled,
+        updated.listenbrainz_scrobbling_enabled,
+        secrets,
+    );
+    tray::refresh_menu(&app);
+    Ok(state.scrobbler.status())
+}
+
 pub fn run() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -513,14 +736,27 @@ pub fn run() {
             kmusic_quick_css_preview,
             kmusic_quick_css_validate,
             kmusic_quick_css_save,
+            kmusic_scrobbler_get_status,
+            kmusic_scrobbler_toggle,
+            kmusic_scrobbler_save_listenbrainz,
+            kmusic_scrobbler_save_lastfm,
+            kmusic_scrobbler_lastfm_start_auth,
+            kmusic_scrobbler_lastfm_complete_auth,
+            kmusic_scrobbler_clear_credentials,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             themes::ensure_seeded(&config_dir);
             let cfg = config::load(&config_dir);
+            let scrobble_secrets = dpapi::load_secrets(&config_dir);
 
             let adaptive = AdaptiveHandle::start(app.handle().clone(), cfg.adaptive_colors_enabled);
             let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
+            let scrobbler = ScrobblerHandle::start(
+                cfg.lastfm_scrobbling_enabled,
+                cfg.listenbrainz_scrobbling_enabled,
+                scrobble_secrets,
+            );
             let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
             let autostart_enabled = cfg.autostart_enabled;
             let start_hidden = autostart::should_start_hidden(
@@ -541,6 +777,7 @@ pub fn run() {
                 config: Mutex::new(cfg),
                 adaptive,
                 discord,
+                scrobbler,
                 mini_player: MiniPlayerState::default(),
                 taskbar: TaskbarHandle::new(),
                 _watcher: Mutex::new(watcher),

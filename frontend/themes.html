@@ -62,6 +62,16 @@
           <span>QuickCSS</span>
           <span id="tab-dirty-dot" class="dirty-dot" hidden aria-label="Unsaved changes"></span>
         </button>
+        <button
+          id="tab-scrobbling"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="view-scrobbling"
+          class="tab-btn"
+        >
+          Scrobbling
+        </button>
       </nav>
 
       <section id="view-themes" class="tab-panel" role="tabpanel" aria-labelledby="tab-themes">
@@ -255,6 +265,162 @@
             <span class="shortcut-hint">Ctrl+S to save · Tab indents</span>
           </div>
           <span id="editor-bytes">0 B / 512.0 KiB</span>
+        </div>
+      </section>
+
+      <section
+        id="view-scrobbling"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-scrobbling"
+        hidden
+      >
+        <div class="list-container scrobble-panel">
+          <section class="quick-css-card" aria-label="Scrobbling privacy and encryption">
+            <div class="quick-css-info">
+              <div class="quick-css-title-row">
+                <span class="card-title">Opt-In Scrobbling</span>
+                <span id="dpapi-support-pill" class="pill pill-default">Windows DPAPI</span>
+              </div>
+              <p class="card-desc">
+                Disabled by default. Credentials are write-only, encrypted locally with Windows DPAPI, and never sent back to the UI or YouTube Music.
+              </p>
+            </div>
+          </section>
+
+          <section class="scrobble-card" aria-label="Last.fm scrobbling">
+            <div class="scrobble-card-header">
+              <div>
+                <div class="quick-css-title-row">
+                  <span class="card-title">Last.fm</span>
+                  <span id="lastfm-status-pill" class="pill pill-version">Not Configured</span>
+                </div>
+                <p class="card-desc">
+                  Scrobbles tracks after 50% playback (or 4 min, min 30s) via HTTPS API v2.
+                </p>
+              </div>
+              <button
+                id="lastfm-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="Toggle Last.fm Scrobbling"
+                class="switch"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="scrobble-fields">
+              <label class="field-label" for="lastfm-api-key">
+                <span>API Key</span>
+                <input
+                  id="lastfm-api-key"
+                  type="password"
+                  class="text-input"
+                  placeholder="Enter Last.fm API Key"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <label class="field-label" for="lastfm-api-secret">
+                <span>API Secret</span>
+                <input
+                  id="lastfm-api-secret"
+                  type="password"
+                  class="text-input"
+                  placeholder="Enter Last.fm Shared Secret"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <label class="field-label" for="lastfm-session-key">
+                <span>Session Key (optional if using browser authorization)</span>
+                <input
+                  id="lastfm-session-key"
+                  type="password"
+                  class="text-input"
+                  placeholder="Leave blank to authorize via Last.fm in your browser"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+            </div>
+
+            <div class="scrobble-actions">
+              <button id="btn-lastfm-start-auth" type="button" class="btn btn-secondary">
+                1. Authorize in Browser
+              </button>
+              <button
+                id="btn-lastfm-complete-auth"
+                type="button"
+                class="btn btn-primary"
+                disabled
+              >
+                2. Complete Authorization
+              </button>
+              <button id="btn-lastfm-save" type="button" class="btn btn-secondary">
+                Save Manual Keys
+              </button>
+              <button id="btn-lastfm-clear" type="button" class="btn btn-secondary">
+                Clear
+              </button>
+            </div>
+          </section>
+
+          <section class="scrobble-card" aria-label="ListenBrainz scrobbling">
+            <div class="scrobble-card-header">
+              <div>
+                <div class="quick-css-title-row">
+                  <span class="card-title">ListenBrainz</span>
+                  <span id="listenbrainz-status-pill" class="pill pill-version">Not Configured</span>
+                </div>
+                <p class="card-desc">
+                  Submits playing-now and completed listens using your ListenBrainz User Token.
+                </p>
+              </div>
+              <button
+                id="listenbrainz-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="Toggle ListenBrainz Scrobbling"
+                class="switch"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="scrobble-fields">
+              <label class="field-label" for="listenbrainz-token">
+                <span>User Token</span>
+                <input
+                  id="listenbrainz-token"
+                  type="password"
+                  class="text-input"
+                  placeholder="Enter ListenBrainz User Token"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+            </div>
+
+            <div class="scrobble-actions">
+              <button id="btn-listenbrainz-save" type="button" class="btn btn-primary">
+                Save Token
+              </button>
+              <button id="btn-listenbrainz-clear" type="button" class="btn btn-secondary">
+                Clear
+              </button>
+            </div>
+          </section>
+
+          <section class="scrobble-activity" aria-label="Scrobbling status">
+            <div id="scrobble-last-track" class="card-desc">
+              No tracks scrobbled in this session yet.
+            </div>
+            <div id="scrobble-last-error" class="scrobble-error" hidden></div>
+          </section>
         </div>
       </section>
 

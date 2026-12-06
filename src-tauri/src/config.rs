@@ -17,6 +17,8 @@ pub struct AppConfig {
     pub global_media_shortcuts_enabled: bool,
     pub adaptive_colors_enabled: bool,
     pub autostart_enabled: bool,
+    pub lastfm_scrobbling_enabled: bool,
+    pub listenbrainz_scrobbling_enabled: bool,
     pub minimize_to_tray: bool,
 }
 
@@ -32,6 +34,8 @@ impl Default for AppConfig {
             global_media_shortcuts_enabled: false,
             adaptive_colors_enabled: false,
             autostart_enabled: false,
+            lastfm_scrobbling_enabled: false,
+            listenbrainz_scrobbling_enabled: false,
             minimize_to_tray: true,
         }
     }
@@ -70,6 +74,8 @@ mod tests {
         assert!(!initial.global_media_shortcuts_enabled);
         assert!(!initial.adaptive_colors_enabled);
         assert!(!initial.autostart_enabled);
+        assert!(!initial.lastfm_scrobbling_enabled);
+        assert!(!initial.listenbrainz_scrobbling_enabled);
         assert!(initial.minimize_to_tray);
         assert!(initial.quick_css_enabled);
         assert_eq!(initial.enabled_themes, vec!["kmusic-clean.css"]);
@@ -86,6 +92,8 @@ mod tests {
             global_media_shortcuts_enabled: true,
             adaptive_colors_enabled: true,
             autostart_enabled: true,
+            lastfm_scrobbling_enabled: true,
+            listenbrainz_scrobbling_enabled: true,
             minimize_to_tray: false,
         };
         save(&dir, &custom).expect("save config");
@@ -105,5 +113,7 @@ mod tests {
         assert!(!parsed.global_media_shortcuts_enabled);
         assert!(!parsed.adaptive_colors_enabled);
         assert!(!parsed.autostart_enabled);
+        assert!(!parsed.lastfm_scrobbling_enabled);
+        assert!(!parsed.listenbrainz_scrobbling_enabled);
     }
 }

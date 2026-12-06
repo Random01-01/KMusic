@@ -82,6 +82,7 @@ pub fn perform_clear_session(app: &AppHandle) -> Result<(), String> {
     if let Some(state) = app.try_state::<AppState>() {
         state.taskbar.set_playing(false);
         state.discord.clear_media();
+        state.scrobbler.clear_playback();
         state.adaptive.clear_session();
     }
 

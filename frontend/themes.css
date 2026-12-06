@@ -748,6 +748,81 @@ h1 {
   margin-top: 0;
 }
 
+.scrobble-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scrobble-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.scrobble-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.scrobble-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.text-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.text-input::placeholder {
+  color: rgba(155, 155, 168, 0.6);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.scrobble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scrobble-activity {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scrobble-error {
+  color: #ff9aab;
+  font-size: 12px;
+}
+
 .editor-surface {
   flex: 1;
   min-height: 0;
