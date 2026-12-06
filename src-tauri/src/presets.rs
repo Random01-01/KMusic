@@ -32,8 +32,7 @@ ytmusic-nav-bar a[href*="premium"] {
   display: none !important;
 }"#;
 
-const HIDE_SHORTS_SAMPLES_CSS: &str =
-    r#"ytmusic-pivot-bar-item-renderer[tab-id="FEmusic_immersive"],
+const HIDE_SHORTS_SAMPLES_CSS: &str = r#"ytmusic-pivot-bar-item-renderer[tab-id="FEmusic_immersive"],
 ytmusic-guide-entry-renderer:has(a[href="/samples"]),
 ytmusic-carousel-shelf-renderer:has(a[href^="/samples"]),
 ytmusic-shelf-renderer:has(a[href^="/samples"]),
@@ -83,8 +82,7 @@ ytmusic-chip-cloud-chip-renderer:has(a[href*="podcast"]) {
   display: none !important;
 }"#;
 
-const HIDE_MOOD_CHIPS_CSS: &str =
-    r#"ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] ytmusic-chip-cloud-renderer {
+const HIDE_MOOD_CHIPS_CSS: &str = r#"ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] ytmusic-chip-cloud-renderer {
   display: none !important;
 }"#;
 
@@ -111,7 +109,8 @@ pub const PRESETS: &[BloatPresetDef] = &[
     BloatPresetDef {
         id: "hide_shorts_samples",
         name: "Hide Shorts & Samples",
-        description: "Removes the Samples tab and hides Shorts or Samples shelves on the Home feed.",
+        description:
+            "Removes the Samples tab and hides Shorts or Samples shelves on the Home feed.",
         category: "navigation",
         default_enabled: false,
         css: HIDE_SHORTS_SAMPLES_CSS,
@@ -119,7 +118,8 @@ pub const PRESETS: &[BloatPresetDef] = &[
     BloatPresetDef {
         id: "compact_sidebar",
         name: "Compact Sidebar",
-        description: "Keeps the left navigation rail slim and hides expanded playlist drawer labels.",
+        description:
+            "Keeps the left navigation rail slim and hides expanded playlist drawer labels.",
         category: "layout",
         default_enabled: false,
         css: COMPACT_SIDEBAR_CSS,
@@ -127,7 +127,8 @@ pub const PRESETS: &[BloatPresetDef] = &[
     BloatPresetDef {
         id: "compact_search_bar",
         name: "Compact Search Bar",
-        description: "Shrinks the wide top search bar into a compact pill until focused or clicked.",
+        description:
+            "Shrinks the wide top search bar into a compact pill until focused or clicked.",
         category: "layout",
         default_enabled: false,
         css: COMPACT_SEARCH_BAR_CSS,
@@ -239,10 +240,8 @@ mod tests {
 
     #[test]
     fn list_presets_reflects_config_state() {
-        let cfg = AppConfig {
-            enabled_presets: vec!["hide_cast_button".into()],
-            ..AppConfig::default()
-        };
+        let cfg =
+            AppConfig { enabled_presets: vec!["hide_cast_button".into()], ..AppConfig::default() };
         let list = list_presets(&cfg);
         assert_eq!(list.len(), PRESETS.len());
         let cast = list.iter().find(|p| p.id == "hide_cast_button").expect("cast");
