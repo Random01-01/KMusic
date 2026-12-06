@@ -63,8 +63,10 @@
   - *Status:* implementado na Fase 3.2 (`74ecb24`) e validado 100% verde em `Checks` (run `47668876250`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47668876280`).
 - [x] **Cores adaptativas pela capa da música:** extrair paleta dominante da capa atual e injetar variáveis CSS (`--kmusic-accent`, `--kmusic-bg-tint`) na página.
   - Implementado em `src-tauri/src/adaptive.rs` (`reqwest` blocking sem cookies + `native-tls` + `image` pure-Rust para JPEG/PNG/WebP), opt-in (`adaptive_colors_enabled: false` por padrão em `config.json`), com validação estrita de URL HTTPS contra allowlist de CDNs oficiais do YouTube/Google, resolução DNS validada contra IPs privados/reservados (prevenção de SSRF + pinning via `resolve_to_addrs`), redirecionamentos desabilitados, limites de bytes/dimensões (`2 MiB`, `2048×2048`, `16 MiB` alloc) e injeção segura via `textContent` em `#kmusic-adaptive`, com toggles no tray e no Painel de Temas.
-  - *Status:* implementado na Fase 3.3 (`c624fa0`) e validado 100% verde em `Checks` (run `47670738806`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47670071219`); próximo passo: **Modo Mini-Player (*Always-on-Top*)** (Fase 3.4).
-- [ ] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
+  - *Status:* implementado na Fase 3.3 (`c624fa0`) e validado 100% verde em `Checks` (run `47670738806`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47670071219`).
+- [x] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
+  - Implementado em `src-tauri/src/mini_player.rs` (estado `MiniPlayerState`, salvamento/restauração de geometria + maximização, posicionamento no canto inferior direito do monitor ativo com clamping multi-monitor, CSS compacto sem desmontar `ytmusic-player-page`/`<video>` injetado com segurança em `#kmusic-mini-player` via `textContent`), comandos `kmusic_toggle_mini_player` e `kmusic_get_mini_player_css` restritos à origem `music.youtube.com`, atalho `Ctrl+Shift+M` em `bridge.js` e checkbox **Mini-Player (Always-on-Top)** no tray; adicionada também a skill `.agents/skills/kmusic-continue/SKILL.md` para retomada rápida entre chats.
+  - *Status:* implementado na Fase 3.4 (`6fb2fd2`) e validado 100% verde em `Checks` (run `47673432572`: `Format check`, `Unit tests` e `Clippy`); próximo passo: **Iniciar com o Windows (opt-in)** (Fase 3.5).
 - [ ] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
 
 ---
