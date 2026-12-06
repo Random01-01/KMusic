@@ -313,8 +313,7 @@ pub fn sync_main_window_with_fullscreen(app: &AppHandle, fullscreen_override: Op
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
-    let fullscreen =
-        fullscreen_override.unwrap_or_else(|| win.is_fullscreen().unwrap_or(false));
+    let fullscreen = fullscreen_override.unwrap_or_else(|| win.is_fullscreen().unwrap_or(false));
     let (decision, payload) = build_payload(app, Some(fullscreen));
 
     if !fullscreen {
@@ -342,8 +341,7 @@ pub fn sync_main_window_with_fullscreen(app: &AppHandle, fullscreen_override: Op
 }
 
 pub fn on_navigation_origin_changed(app: &AppHandle, on_ytm: bool) {
-    let changed =
-        app.try_state::<AppState>().map(|s| s.chrome.set_on_ytm(on_ytm)).unwrap_or(true);
+    let changed = app.try_state::<AppState>().map(|s| s.chrome.set_on_ytm(on_ytm)).unwrap_or(true);
     if changed || !on_ytm {
         sync_main_window(app);
     }
