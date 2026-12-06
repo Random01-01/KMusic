@@ -843,9 +843,7 @@ fn classify_at_import(args_slice: &str) -> (CssFindingKind, String, Option<Strin
         let (_, decoded) = scan_string(args_slice, pos);
         Some(decoded)
     } else if let Some((ident_end, ident)) = scan_ident(args_slice, pos) {
-        if ident.eq_ignore_ascii_case("url")
-            && ident_end < bytes.len()
-            && bytes[ident_end] == b'('
+        if ident.eq_ignore_ascii_case("url") && ident_end < bytes.len() && bytes[ident_end] == b'('
         {
             let (_, decoded) = scan_url_function_arg(args_slice, ident_end + 1);
             Some(decoded)
@@ -923,12 +921,7 @@ fn extract_scheme(url: &str) -> Option<String> {
 fn is_allowed_data_image_mime(mime: &str) -> bool {
     matches!(
         mime,
-        "image/png"
-            | "image/jpeg"
-            | "image/jpg"
-            | "image/webp"
-            | "image/gif"
-            | "image/avif"
+        "image/png" | "image/jpeg" | "image/jpg" | "image/webp" | "image/gif" | "image/avif"
     )
 }
 
