@@ -55,7 +55,9 @@
 
 ## Fase 3 — Integração Nativa com o Windows
 
-- [ ] **Controles na barra de tarefas (Thumbnail Toolbar):** botões Anterior / Play-Pause / Próxima direto na pré-visualização da janela do Windows.
+- [x] **Controles na barra de tarefas (Thumbnail Toolbar):** botões Anterior / Play-Pause / Próxima direto na pré-visualização da janela do Windows.
+  - Implementado em `src-tauri/src/taskbar.rs` via `ITaskbarList3` + subclassing Win32 (`windows = "0.61"`), com 3 botões (ícones RGBA 32×32 gerados em Rust puro), sincronização ao vivo de Play/Pause via `kmusic_update_media`, recuperação automática em `TaskbarButtonCreated` e despacho seguro ao DOM oficial de `music.youtube.com` em `bridge.js`.
+  - *Status:* implementado na Fase 3.1 (`26a33f0`) e validado 100% verde em `Checks` (`17cc549`, run `47667955821`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (`26a33f0`, run `47667575402`); próximo passo: **Atalhos globais de mídia (opt-in)** (Fase 3.2).
 - [ ] **Atalhos globais de mídia:** play/pause, próxima, anterior via `tauri-plugin-global-shortcut` (opt-in).
 - [ ] **Cores adaptativas pela capa da música:** extrair paleta dominante da capa atual e injetar variáveis CSS (`--kmusic-accent`, `--kmusic-bg-tint`) na página.
 - [ ] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
