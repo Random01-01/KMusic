@@ -112,7 +112,11 @@ fn sanitize_meta_value(raw: &str, max_chars: usize) -> Option<String> {
     }
 
     let trimmed = out.trim();
-    if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 pub fn parse_metadata(css: &str) -> ThemeMetadata {
