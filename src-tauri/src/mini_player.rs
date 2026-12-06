@@ -113,7 +113,11 @@ impl MiniPlayerState {
     }
 
     pub fn current_css(&self) -> &'static str {
-        if self.is_active() { MINI_PLAYER_CSS } else { "" }
+        if self.is_active() {
+            MINI_PLAYER_CSS
+        } else {
+            ""
+        }
     }
 
     fn enter(&self, saved: Option<SavedGeometry>) -> bool {
@@ -273,10 +277,7 @@ mod tests {
     #[test]
     fn compute_mini_position_places_bottom_right_and_clamps() {
         // Primary 1920x1080 monitor at origin
-        assert_eq!(
-            compute_mini_position((0, 0), (1920, 1080), (440, 148), 24, 64),
-            (1456, 868)
-        );
+        assert_eq!(compute_mini_position((0, 0), (1920, 1080), (440, 148), 24, 64), (1456, 868));
 
         // Secondary monitor to the left with negative X
         assert_eq!(
