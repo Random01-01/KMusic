@@ -1,0 +1,49 @@
+# cargo-deny configuration (schema v2) for KMusic
+# Runs in .github/workflows/security-audit.yml
+
+[graph]
+all-features = false
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+  "MIT",
+  "MIT-0",
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "Zlib",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "GPL-3.0-or-later",
+  "OpenSSL",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+deny = [
+  { crate = "tauri-plugin-updater", reason = "KMusic forbids auto-updaters; releases are built via manual workflow_dispatch with SHA256SUMS.txt." },
+  { crate = "libmpv", reason = "KMusic must load official music.youtube.com in WebView2, never libmpv." },
+  { crate = "libmpv2", reason = "KMusic must load official music.youtube.com in WebView2, never libmpv." },
+  { crate = "libmpv-sys", reason = "KMusic must load official music.youtube.com in WebView2, never libmpv." },
+  { crate = "libmpv2-sys", reason = "KMusic must load official music.youtube.com in WebView2, never libmpv." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
