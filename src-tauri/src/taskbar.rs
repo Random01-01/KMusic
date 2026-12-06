@@ -241,11 +241,8 @@ mod imp {
     }
 
     fn build_buttons(state: &SubclassState) -> [THUMBBUTTON; 3] {
-        let (play_icon, play_tip) = if state.playing {
-            (state.icon_pause, "Pause")
-        } else {
-            (state.icon_play, "Play")
-        };
+        let (play_icon, play_tip) =
+            if state.playing { (state.icon_pause, "Pause") } else { (state.icon_play, "Play") };
 
         let mask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
         [
@@ -280,8 +277,7 @@ mod imp {
         if state.taskbar.is_none() {
             // SAFETY: COM apartment initialized on UI thread; TaskbarList is a standard Shell COM class.
             let created: windows::core::Result<ITaskbarList3> = unsafe {
-                let tb: ITaskbarList3 =
-                    CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+                let tb: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
                 tb.HrInit()?;
                 Ok(tb)
             };
