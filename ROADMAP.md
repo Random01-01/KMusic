@@ -69,13 +69,15 @@
   - *Status:* implementado na Fase 3.4 (`6fb2fd2`) e validado 100% verde em `Checks` (run `47673432572`: `Format check`, `Unit tests` e `Clippy`).
 - [x] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
   - Implementado em `src-tauri/src/autostart.rs` via `tauri-plugin-autostart` v2 com flag fixa `--autostart`, inicialização oculta na bandeja quando iniciado via `--autostart` com `minimize_to_tray` ativo (`should_start_hidden`), `autostart_enabled: false` por padrão em `config.json`, toggle **Start with Windows** no tray (`src-tauri/src/tray.rs`) com sincronização atômica e zero permissions/capabilities expostas para WebViews.
-  - *Status:* implementado na Fase 3.5 (`523cd18`) e validado 100% verde em `Checks` (run `47674394359`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47674394280`); **Fase 3 concluída — próximo passo: Fase 4.1 (Limpar dados de sessão / Logout completo)**.
+  - *Status:* implementado na Fase 3.5 (`523cd18`) e validado 100% verde em `Checks` (run `47674394359`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47674394280`); **Fase 3 concluída**.
 
 ---
 
 ## Fase 4 — Segurança, Privacidade e Higiene Contínua
 
-- [ ] **Limpar dados de sessão / Logout completo:** comando no tray para limpar cache/dados da WebView2 quando desejado.
+- [x] **Limpar dados de sessão / Logout completo:** comando no tray para limpar cache/dados da WebView2 quando desejado.
+  - Implementado em `src-tauri/src/session.rs` com ação exclusiva do tray (**Clear Session Data / Sign Out...**, zero comandos IPC/capabilities expostos às WebViews), diálogo nativo de confirmação `MessageBoxW` com foco padrão em **No** e guarda contra reentrância (`AtomicBool` + RAII), limpeza completa via `WebviewWindow::clear_all_browsing_data()`, limpeza de estado em memória (Discord RPC em `discord.rs`, cache/CSS adaptativo em `adaptive.rs` e estado de reprodução na barra de tarefas) e recarregamento em `https://music.youtube.com/`.
+  - *Status:* implementado na Fase 4.1 (`201ff89`) e validado 100% verde em `Checks` (run `47680318699`: `Format check`, `Unit tests` e `Clippy`); próximo passo: **Validação mais estrita de CSS** (Fase 4.2).
 - [ ] **Validação mais estrita de CSS:** sanitização/alerta caso algum tema tente usar `@import url("http://...")` externo não-HTTPS ou fontes remotas indesejadas.
 - [ ] **Monitoramento contínuo:** manter `security-audit.yml` verde e atualizar `tauri` / dependências regularmente.
 
