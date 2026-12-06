@@ -53,7 +53,7 @@
 
 ---
 
-## Fase 3 — Integração Nativa com o Windows
+## Fase 3 — Integração Nativa com o Windows (Concluída)
 
 - [x] **Controles na barra de tarefas (Thumbnail Toolbar):** botões Anterior / Play-Pause / Próxima direto na pré-visualização da janela do Windows.
   - Implementado em `src-tauri/src/taskbar.rs` via `ITaskbarList3` + subclassing Win32 (`windows = "0.61"`), com 3 botões (ícones RGBA 32×32 gerados em Rust puro), sincronização ao vivo de Play/Pause via `kmusic_update_media`, recuperação automática em `TaskbarButtonCreated` e despacho seguro ao DOM oficial de `music.youtube.com` em `bridge.js`.
@@ -66,8 +66,10 @@
   - *Status:* implementado na Fase 3.3 (`c624fa0`) e validado 100% verde em `Checks` (run `47670738806`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47670071219`).
 - [x] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
   - Implementado em `src-tauri/src/mini_player.rs` (estado `MiniPlayerState`, salvamento/restauração de geometria + maximização, posicionamento no canto inferior direito do monitor ativo com clamping multi-monitor, CSS compacto sem desmontar `ytmusic-player-page`/`<video>` injetado com segurança em `#kmusic-mini-player` via `textContent`), comandos `kmusic_toggle_mini_player` e `kmusic_get_mini_player_css` restritos à origem `music.youtube.com`, atalho `Ctrl+Shift+M` em `bridge.js` e checkbox **Mini-Player (Always-on-Top)** no tray; adicionada também a skill `.agents/skills/kmusic-continue/SKILL.md` para retomada rápida entre chats.
-  - *Status:* implementado na Fase 3.4 (`6fb2fd2`) e validado 100% verde em `Checks` (run `47673432572`: `Format check`, `Unit tests` e `Clippy`); próximo passo: **Iniciar com o Windows (opt-in)** (Fase 3.5).
-- [ ] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
+  - *Status:* implementado na Fase 3.4 (`6fb2fd2`) e validado 100% verde em `Checks` (run `47673432572`: `Format check`, `Unit tests` e `Clippy`).
+- [x] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
+  - Implementado em `src-tauri/src/autostart.rs` via `tauri-plugin-autostart` v2 com flag fixa `--autostart`, inicialização oculta na bandeja quando iniciado via `--autostart` com `minimize_to_tray` ativo (`should_start_hidden`), `autostart_enabled: false` por padrão em `config.json`, toggle **Start with Windows** no tray (`src-tauri/src/tray.rs`) com sincronização atômica e zero permissions/capabilities expostas para WebViews.
+  - *Status:* implementado na Fase 3.5 (`523cd18`) e validado 100% verde em `Checks` (run `47674394359`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47674394280`); **Fase 3 concluída — próximo passo: Fase 4.1 (Limpar dados de sessão / Logout completo)**.
 
 ---
 
