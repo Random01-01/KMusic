@@ -477,8 +477,7 @@ pub fn run() {
             themes::ensure_seeded(&config_dir);
             let cfg = config::load(&config_dir);
 
-            let adaptive =
-                AdaptiveHandle::start(app.handle().clone(), cfg.adaptive_colors_enabled);
+            let adaptive = AdaptiveHandle::start(app.handle().clone(), cfg.adaptive_colors_enabled);
             let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
             let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
 

@@ -185,18 +185,9 @@ fn push_adaptive_css(app: &AppHandle, shared_css: &Arc<Mutex<String>>, css: Stri
     }
 }
 
-fn worker_loop(
-    rx: Receiver<Msg>,
-    app: AppHandle,
-    enabled: bool,
-    shared_css: Arc<Mutex<String>>,
-) {
-    let mut state = WorkerState {
-        enabled,
-        last_url: None,
-        applied_url: None,
-        cache: PaletteCache::new(),
-    };
+fn worker_loop(rx: Receiver<Msg>, app: AppHandle, enabled: bool, shared_css: Arc<Mutex<String>>) {
+    let mut state =
+        WorkerState { enabled, last_url: None, applied_url: None, cache: PaletteCache::new() };
 
     while let Ok(first) = rx.recv() {
         let mut reapply = false;
@@ -462,8 +453,7 @@ pub fn extract_palette_from_bytes(bytes: &[u8]) -> Result<AdaptivePalette, Strin
     let thumb = decoded.thumbnail(SAMPLE_THUMB_DIM, SAMPLE_THUMB_DIM).to_rgb8();
 
     let pixels = thumb.pixels().map(|p| Rgb { r: p[0], g: p[1], b: p[2] });
-    extract_palette_from_rgb_pixels(pixels)
-        .ok_or_else(|| "could not extract dominant color".into())
+    extract_palette_from_rgb_pixels(pixels).ok_or_else(|| "could not extract dominant color".into())
 }
 
 #[derive(Default)]
@@ -622,10 +612,8 @@ mod tests {
 
     #[test]
     fn validates_artwork_url_allowlist_and_rejects_ssrf_shapes() {
-        assert!(validate_artwork_url(
-            "https://lh3.googleusercontent.com/abc123=w544-h544-l90-rj"
-        )
-        .is_ok());
+        assert!(validate_artwork_url("https://lh3.googleusercontent.com/abc123=w544-h544-l90-rj")
+            .is_ok());
         assert!(validate_artwork_url("https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg").is_ok());
         assert!(validate_artwork_url("https://yt3.ggpht.com/ytc/AIdro_example").is_ok());
         assert!(validate_artwork_url("https://lh3.googleusercontent.com:443/cover.jpg").is_ok());
