@@ -13,7 +13,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use config::AppConfig;
 use discord::{DiscordHandle, MediaSnapshot};
-use themes::ThemesPanelState;
+use themes::{QuickCssState, ThemesPanelState};
 
 const YTM_URL: &str = "https://music.youtube.com/";
 const BRIDGE_JS: &str = include_str!("../assets/bridge.js");
@@ -62,20 +62,39 @@ pub(crate) fn update_config(
 }
 
 pub(crate) fn open_themes_panel(app: &AppHandle) {
+    open_themes_panel_tab(app, false);
+}
+
+pub(crate) fn open_quick_css_editor(app: &AppHandle) {
+    open_themes_panel_tab(app, true);
+}
+
+fn open_themes_panel_tab(app: &AppHandle, is_quick_css: bool) {
     if let Some(win) = app.get_webview_window("themes") {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
         themes::notify_panel_refresh(app);
+        let js = if is_quick_css {
+            "window.__KMUSIC_SELECT_TAB__?.(\"quickcss\");"
+        } else {
+            "window.__KMUSIC_SELECT_TAB__?.(\"themes\");"
+        };
+        let _ = win.eval(js);
         return;
     }
 
-    let builder = WebviewWindowBuilder::new(app, "themes", WebviewUrl::App("themes.html".into()))
-        .title("KMusic — Themes")
-        .inner_size(640.0, 620.0)
-        .min_inner_size(460.0, 420.0)
+    let url = WebviewUrl::App("themes.html".into());
+    let mut builder = WebviewWindowBuilder::new(app, "themes", url)
+        .title("KMusic — Themes & QuickCSS")
+        .inner_size(740.0, 660.0)
+        .min_inner_size(500.0, 440.0)
         .center()
         .on_navigation(is_local_app_url);
+
+    if is_quick_css {
+        builder = builder.initialization_script("window.__KMUSIC_INITIAL_TAB__ = \"quickcss\";");
+    }
 
     if let Err(e) = builder.build() {
         tracing::warn!(error = %e, "failed to open themes panel window");
@@ -126,6 +145,51 @@ fn kmusic_open_themes_panel(app: AppHandle, webview: Webview) -> Result<(), Stri
     }
     open_themes_panel(&app);
     Ok(())
+}
+
+#[tauri::command]
+fn kmusic_open_quick_css_editor(app: AppHandle, webview: Webview) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    open_quick_css_editor(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn kmusic_quick_css_get(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<QuickCssState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    Ok(themes::read_quick_css(&state.config_dir, &cfg))
+}
+
+#[tauri::command]
+fn kmusic_quick_css_preview(app: AppHandle, webview: Webview, css: String) -> Result<(), String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    themes::apply_quick_css_preview(&app, &css)
+}
+
+#[tauri::command]
+fn kmusic_quick_css_save(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    css: String,
+) -> Result<QuickCssState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    themes::write_quick_css(&state.config_dir, &css)?;
+    themes::reload_and_apply(&app);
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    Ok(themes::read_quick_css(&state.config_dir, &cfg))
 }
 
 #[tauri::command]
@@ -263,6 +327,7 @@ pub fn run() {
             kmusic_get_css,
             kmusic_update_media,
             kmusic_open_themes_panel,
+            kmusic_open_quick_css_editor,
             kmusic_themes_get_state,
             kmusic_themes_toggle,
             kmusic_themes_reorder,
@@ -270,6 +335,9 @@ pub fn run() {
             kmusic_themes_reload,
             kmusic_themes_open_folder,
             kmusic_themes_open_quick_css,
+            kmusic_quick_css_get,
+            kmusic_quick_css_preview,
+            kmusic_quick_css_save,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
@@ -314,6 +382,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "themes" {
+                if matches!(event, WindowEvent::Destroyed) {
+                    themes::reload_and_apply(window.app_handle());
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }

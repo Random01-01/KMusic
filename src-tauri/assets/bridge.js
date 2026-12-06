@@ -55,17 +55,21 @@
   window.addEventListener(
     "keydown",
     (event) => {
-      if (
-        event.ctrlKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        typeof event.key === "string" &&
-        event.key.toLowerCase() === "t"
-      ) {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) {
+        return;
+      }
+      if (typeof event.key !== "string") {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "t") {
         event.preventDefault();
         event.stopPropagation();
         invokeTauri("kmusic_open_themes_panel");
+      } else if (key === "q") {
+        event.preventDefault();
+        event.stopPropagation();
+        invokeTauri("kmusic_open_quick_css_editor");
       }
     },
     true,

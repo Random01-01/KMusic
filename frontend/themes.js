@@ -14,6 +14,32 @@
   const btnOpenFolderEl = document.getElementById("btn-open-folder");
   const btnEditQuickCssEl = document.getElementById("btn-edit-quick-css");
 
+  const tabThemesEl = document.getElementById("tab-themes");
+  const tabQuickCssEl = document.getElementById("tab-quickcss");
+  const tabDirtyDotEl = document.getElementById("tab-dirty-dot");
+  const viewThemesEl = document.getElementById("view-themes");
+  const viewQuickCssEl = document.getElementById("view-quickcss");
+
+  const editorQuickCssToggleEl = document.getElementById("editor-quick-css-toggle");
+  const chkLivePreviewEl = document.getElementById("chk-live-preview");
+  const btnQuickRevertEl = document.getElementById("btn-quick-revert");
+  const btnQuickExternalEl = document.getElementById("btn-quick-external");
+  const btnQuickSaveEl = document.getElementById("btn-quick-save");
+  const editorBannerEl = document.getElementById("editor-banner");
+  const editorBannerTextEl = document.getElementById("editor-banner-text");
+  const btnQuickReloadDiskEl = document.getElementById("btn-quick-reload-disk");
+  const editorGutterEl = document.getElementById("editor-gutter");
+  const quickCssHighlightEl = document.getElementById("quick-css-highlight");
+  const quickCssCodeEl = document.getElementById("quick-css-code");
+  const quickCssInputEl = document.getElementById("quick-css-input");
+  const editorCursorEl = document.getElementById("editor-cursor");
+  const editorDirtyPillEl = document.getElementById("editor-dirty-pill");
+  const editorBytesEl = document.getElementById("editor-bytes");
+
+  const MAX_HIGHLIGHT_CHARS = 120_000;
+  const PREVIEW_DEBOUNCE_MS = 180;
+  const utf8Encoder = new TextEncoder();
+
   let panelState = {
     themes: [],
     quick_css_enabled: true,
@@ -21,6 +47,15 @@
   };
   let busy = false;
   let dragSourceFilename = null;
+  let activeTab = "themes";
+
+  let savedQuickCss = "";
+  let latestDiskQuickCss = "";
+  let quickCssLoaded = false;
+  let quickCssOversized = false;
+  let externalChangePending = false;
+  let previewTimer = null;
+  let lastLineCount = 0;
 
   function invoke(cmd, args) {
     const internals = window.__TAURI_INTERNALS__;
@@ -65,12 +100,14 @@
     const active = panelState.themes.filter((t) => t.enabled).length;
     const total = panelState.themes.length;
     activeCountEl.textContent = `${active} / ${total} active`;
-    quickCssToggleEl.setAttribute("aria-checked", String(Boolean(panelState.quick_css_enabled)));
+    const checked = String(Boolean(panelState.quick_css_enabled));
+    quickCssToggleEl.setAttribute("aria-checked", checked);
+    editorQuickCssToggleEl.setAttribute("aria-checked", checked);
   }
 
   async function runAction(cmd, args, successMessage) {
     if (busy) {
-      return;
+      return null;
     }
     busy = true;
     try {
@@ -82,8 +119,10 @@
       if (successMessage) {
         setStatus(successMessage);
       }
+      return next;
     } catch (err) {
       setStatus(`Error: ${err && err.message ? err.message : String(err)}`);
+      return null;
     } finally {
       busy = false;
     }
@@ -313,20 +352,600 @@
     themeListEl.appendChild(fragment);
   }
 
+  function isIdentStart(ch) {
+    return (
+      (ch >= "a" && ch <= "z") ||
+      (ch >= "A" && ch <= "Z") ||
+      ch === "_" ||
+      ch === "-"
+    );
+  }
+
+  function isIdentChar(ch) {
+    return isIdentStart(ch) || (ch >= "0" && ch <= "9");
+  }
+
+  function isHexChar(ch) {
+    return (
+      (ch >= "0" && ch <= "9") ||
+      (ch >= "a" && ch <= "f") ||
+      (ch >= "A" && ch <= "F")
+    );
+  }
+
+  function isDigit(ch) {
+    return ch >= "0" && ch <= "9";
+  }
+
+  function isWhitespace(ch) {
+    return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
+  }
+
+  function tokenizeCss(src) {
+    const tokens = [];
+    const n = src.length;
+    let i = 0;
+    let braceDepth = 0;
+    let inValue = false;
+
+    function push(type, text) {
+      if (!text) {
+        return;
+      }
+      const prev = tokens[tokens.length - 1];
+      if (prev && prev.type === type && type === "plain") {
+        prev.text += text;
+      } else {
+        tokens.push({ type, text });
+      }
+    }
+
+    while (i < n) {
+      const ch = src[i];
+
+      if (isWhitespace(ch)) {
+        let end = i + 1;
+        while (end < n && isWhitespace(src[end])) {
+          end += 1;
+        }
+        push("plain", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (ch === "/" && i + 1 < n && src[i + 1] === "*") {
+        const close = src.indexOf("*/", i + 2);
+        const end = close === -1 ? n : close + 2;
+        push("comment", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (ch === '"' || ch === "'") {
+        const quote = ch;
+        let end = i + 1;
+        while (end < n) {
+          const cur = src[end];
+          if (cur === "\\") {
+            end = Math.min(n, end + 2);
+            continue;
+          }
+          if (cur === quote) {
+            end += 1;
+            break;
+          }
+          if (cur === "\n") {
+            break;
+          }
+          end += 1;
+        }
+        push("string", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (ch === "{" || ch === "}" || ch === ":" || ch === ";" || ch === "(" || ch === ")" || ch === ",") {
+        if (ch === "{") {
+          braceDepth += 1;
+          inValue = false;
+        } else if (ch === "}") {
+          braceDepth = Math.max(0, braceDepth - 1);
+          inValue = false;
+        } else if (ch === ":" && braceDepth > 0) {
+          inValue = true;
+        } else if (ch === ";") {
+          inValue = false;
+        }
+        push("punctuation", ch);
+        i += 1;
+        continue;
+      }
+
+      if (ch === "@") {
+        let end = i + 1;
+        while (end < n && isIdentChar(src[end])) {
+          end += 1;
+        }
+        push(end > i + 1 ? "atrule" : "punctuation", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (ch === "-" && i + 1 < n && src[i + 1] === "-") {
+        let end = i + 2;
+        while (end < n && isIdentChar(src[end])) {
+          end += 1;
+        }
+        if (end > i + 2) {
+          push("variable", src.slice(i, end));
+          i = end;
+          continue;
+        }
+      }
+
+      if (ch === "!") {
+        const slice = src.slice(i + 1, i + 10).toLowerCase();
+        if (slice === "important" && (i + 10 >= n || !isIdentChar(src[i + 10]))) {
+          push("important", src.slice(i, i + 10));
+          i += 10;
+          continue;
+        }
+        push("punctuation", ch);
+        i += 1;
+        continue;
+      }
+
+      if (ch === "#") {
+        if (inValue || braceDepth === 0) {
+          let hexEnd = i + 1;
+          while (hexEnd < n && isHexChar(src[hexEnd])) {
+            hexEnd += 1;
+          }
+          const hexLen = hexEnd - (i + 1);
+          const isHexColor =
+            inValue &&
+            (hexLen === 3 || hexLen === 4 || hexLen === 6 || hexLen === 8) &&
+            (hexEnd >= n || !isIdentChar(src[hexEnd]));
+          if (isHexColor) {
+            push("color", src.slice(i, hexEnd));
+            i = hexEnd;
+            continue;
+          }
+        }
+        let end = i + 1;
+        while (end < n && isIdentChar(src[end])) {
+          end += 1;
+        }
+        push(braceDepth === 0 && end > i + 1 ? "selector" : "plain", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (
+        isDigit(ch) ||
+        (ch === "." && i + 1 < n && isDigit(src[i + 1]) && inValue) ||
+        ((ch === "-" || ch === "+") &&
+          inValue &&
+          i + 1 < n &&
+          (isDigit(src[i + 1]) || (src[i + 1] === "." && i + 2 < n && isDigit(src[i + 2]))))
+      ) {
+        let end = i + 1;
+        while (end < n && isDigit(src[end])) {
+          end += 1;
+        }
+        if (end < n && src[end] === "." && end + 1 < n && isDigit(src[end + 1])) {
+          end += 1;
+          while (end < n && isDigit(src[end])) {
+            end += 1;
+          }
+        }
+        while (
+          end < n &&
+          ((src[end] >= "a" && src[end] <= "z") ||
+            (src[end] >= "A" && src[end] <= "Z") ||
+            src[end] === "%")
+        ) {
+          end += 1;
+        }
+        push(inValue || braceDepth === 0 ? "number" : "plain", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (braceDepth === 0) {
+        let end = i + 1;
+        while (end < n) {
+          const cur = src[end];
+          if (
+            isWhitespace(cur) ||
+            cur === "{" ||
+            cur === "}" ||
+            cur === ";" ||
+            cur === "(" ||
+            cur === ")" ||
+            cur === "," ||
+            cur === '"' ||
+            cur === "'" ||
+            (cur === "/" && end + 1 < n && src[end + 1] === "*")
+          ) {
+            break;
+          }
+          end += 1;
+        }
+        push("selector", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if (isIdentStart(ch)) {
+        let end = i + 1;
+        while (end < n && isIdentChar(src[end])) {
+          end += 1;
+        }
+        if (!inValue) {
+          let look = end;
+          while (look < n && (src[look] === " " || src[look] === "\t")) {
+            look += 1;
+          }
+          if (look < n && src[look] === ":") {
+            push("property", src.slice(i, end));
+            i = end;
+            continue;
+          }
+        } else if (end < n && src[end] === "(") {
+          push("function", src.slice(i, end));
+          i = end;
+          continue;
+        }
+        push(!inValue ? "selector" : "plain", src.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      push("plain", ch);
+      i += 1;
+    }
+
+    return tokens;
+  }
+
+  function renderHighlight(src) {
+    quickCssCodeEl.replaceChildren();
+    if (!src) {
+      return;
+    }
+    if (src.length > MAX_HIGHLIGHT_CHARS) {
+      quickCssCodeEl.textContent = src.endsWith("\n") ? `${src} ` : src;
+      return;
+    }
+    const tokens = tokenizeCss(src);
+    const fragment = document.createDocumentFragment();
+    for (const tok of tokens) {
+      if (tok.type === "plain") {
+        fragment.appendChild(document.createTextNode(tok.text));
+      } else {
+        const span = document.createElement("span");
+        span.className = `tok-${tok.type}`;
+        span.textContent = tok.text;
+        fragment.appendChild(span);
+      }
+    }
+    if (src.endsWith("\n")) {
+      fragment.appendChild(document.createTextNode(" "));
+    }
+    quickCssCodeEl.appendChild(fragment);
+  }
+
+  function updateGutter(src) {
+    let lines = 1;
+    for (let i = 0; i < src.length; i += 1) {
+      if (src.charCodeAt(i) === 10) {
+        lines += 1;
+      }
+    }
+    if (lines === lastLineCount) {
+      return;
+    }
+    lastLineCount = lines;
+    const parts = new Array(lines);
+    for (let idx = 0; idx < lines; idx += 1) {
+      parts[idx] = String(idx + 1);
+    }
+    editorGutterEl.textContent = parts.join("\n");
+  }
+
+  function syncEditorScroll() {
+    quickCssHighlightEl.scrollTop = quickCssInputEl.scrollTop;
+    quickCssHighlightEl.scrollLeft = quickCssInputEl.scrollLeft;
+    editorGutterEl.scrollTop = quickCssInputEl.scrollTop;
+  }
+
+  function updateCursor() {
+    const pos = quickCssInputEl.selectionStart || 0;
+    const text = quickCssInputEl.value;
+    let line = 1;
+    let lastBreak = -1;
+    for (let i = 0; i < pos; i += 1) {
+      if (text.charCodeAt(i) === 10) {
+        line += 1;
+        lastBreak = i;
+      }
+    }
+    const col = pos - lastBreak;
+    editorCursorEl.textContent = `Ln ${line}, Col ${col}`;
+  }
+
+  function isDirty() {
+    return quickCssLoaded && !quickCssOversized && quickCssInputEl.value !== savedQuickCss;
+  }
+
+  function getEditorValidationError(value) {
+    const byteLength = utf8Encoder.encode(value).length;
+    if (byteLength > panelState.max_css_bytes) {
+      return `Exceeds ${formatBytes(panelState.max_css_bytes)} limit`;
+    }
+    if (value.includes("\0")) {
+      return "Contains invalid NUL character";
+    }
+    return null;
+  }
+
+  function updateEditorUi() {
+    const value = quickCssInputEl.value;
+    const byteLength = utf8Encoder.encode(value).length;
+    const validationError = quickCssOversized ? null : getEditorValidationError(value);
+    const dirty = isDirty();
+
+    editorBytesEl.textContent = `${formatBytes(byteLength)} / ${formatBytes(panelState.max_css_bytes)}`;
+    tabDirtyDotEl.hidden = !dirty;
+
+    quickCssInputEl.readOnly = quickCssOversized || !quickCssLoaded;
+    btnQuickRevertEl.disabled = !dirty;
+    btnQuickSaveEl.disabled = !dirty || Boolean(validationError) || quickCssOversized;
+
+    if (quickCssOversized) {
+      editorDirtyPillEl.className = "pill pill-error";
+      editorDirtyPillEl.textContent = "Oversized";
+    } else if (validationError) {
+      editorDirtyPillEl.className = "pill pill-error";
+      editorDirtyPillEl.textContent = validationError;
+    } else if (dirty) {
+      editorDirtyPillEl.className = "pill pill-unsaved";
+      editorDirtyPillEl.textContent = "Unsaved";
+    } else {
+      editorDirtyPillEl.className = "pill pill-saved";
+      editorDirtyPillEl.textContent = "Saved";
+    }
+
+    if (quickCssOversized) {
+      editorBannerEl.hidden = false;
+      editorBannerEl.className = "editor-banner is-error";
+      editorBannerTextEl.textContent = `quick.css on disk exceeds ${formatBytes(panelState.max_css_bytes)}. Trim or edit it externally first.`;
+      btnQuickReloadDiskEl.hidden = true;
+    } else if (externalChangePending) {
+      editorBannerEl.hidden = false;
+      editorBannerEl.className = "editor-banner is-warn";
+      editorBannerTextEl.textContent = "quick.css changed on disk while you have unsaved edits.";
+      btnQuickReloadDiskEl.hidden = false;
+    } else {
+      editorBannerEl.hidden = true;
+      btnQuickReloadDiskEl.hidden = true;
+    }
+  }
+
+  function sendLivePreviewNow() {
+    if (!quickCssLoaded || quickCssOversized || !panelState.quick_css_enabled) {
+      return;
+    }
+    const css = quickCssInputEl.value;
+    if (getEditorValidationError(css)) {
+      return;
+    }
+    invoke("kmusic_quick_css_preview", { css }).catch((err) => {
+      setStatus(`Preview error: ${err && err.message ? err.message : String(err)}`);
+    });
+  }
+
+  function scheduleLivePreview() {
+    if (previewTimer !== null) {
+      window.clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    if (!chkLivePreviewEl.checked || !panelState.quick_css_enabled || quickCssOversized) {
+      return;
+    }
+    const css = quickCssInputEl.value;
+    if (getEditorValidationError(css)) {
+      return;
+    }
+    previewTimer = window.setTimeout(() => {
+      previewTimer = null;
+      sendLivePreviewNow();
+    }, PREVIEW_DEBOUNCE_MS);
+  }
+
+  function onEditorInput() {
+    const val = quickCssInputEl.value;
+    renderHighlight(val);
+    updateGutter(val);
+    updateCursor();
+    syncEditorScroll();
+    updateEditorUi();
+    scheduleLivePreview();
+  }
+
+  function loadEditorBuffer(content) {
+    quickCssInputEl.value = content;
+    renderHighlight(content);
+    updateGutter(content);
+    updateCursor();
+    syncEditorScroll();
+    updateEditorUi();
+  }
+
+  function applyQuickCssDiskState(disk) {
+    if (!disk || typeof disk !== "object") {
+      return;
+    }
+    const incoming = typeof disk.content === "string" ? disk.content : "";
+    const diskOversized = Boolean(disk.oversized);
+    const wasLoaded = quickCssLoaded;
+    const userDirty = isDirty();
+
+    quickCssLoaded = true;
+    quickCssOversized = diskOversized;
+    latestDiskQuickCss = incoming;
+
+    if (!wasLoaded || diskOversized || !userDirty) {
+      savedQuickCss = incoming;
+      externalChangePending = false;
+      if (quickCssInputEl.value !== incoming || !wasLoaded) {
+        loadEditorBuffer(incoming);
+      } else {
+        updateEditorUi();
+      }
+    } else if (incoming !== savedQuickCss) {
+      externalChangePending = true;
+      updateEditorUi();
+    } else {
+      externalChangePending = false;
+      updateEditorUi();
+    }
+  }
+
+  async function saveQuickCss() {
+    if (!isDirty() || quickCssOversized || busy) {
+      return;
+    }
+    const css = quickCssInputEl.value;
+    const errMsg = getEditorValidationError(css);
+    if (errMsg) {
+      setStatus(`Cannot save QuickCSS: ${errMsg}.`);
+      return;
+    }
+    if (previewTimer !== null) {
+      window.clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    busy = true;
+    try {
+      const next = await invoke("kmusic_quick_css_save", { css });
+      const persisted = next && typeof next.content === "string" ? next.content : css;
+      savedQuickCss = persisted;
+      latestDiskQuickCss = persisted;
+      externalChangePending = false;
+      if (next && typeof next.enabled === "boolean") {
+        panelState.quick_css_enabled = next.enabled;
+        updateSummary();
+      }
+      updateEditorUi();
+      setStatus("Saved quick.css and applied live.");
+    } catch (err) {
+      setStatus(`Failed to save quick.css: ${err && err.message ? err.message : String(err)}`);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function revertQuickCss() {
+    if (!isDirty()) {
+      return;
+    }
+    if (previewTimer !== null) {
+      window.clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    externalChangePending = false;
+    loadEditorBuffer(savedQuickCss);
+    await runAction("kmusic_themes_reload", {}, "Reverted unsaved QuickCSS changes.");
+  }
+
+  async function toggleQuickCssEnabled() {
+    const nextLabel = panelState.quick_css_enabled ? "Disabled" : "Enabled";
+    const next = await runAction("kmusic_themes_toggle_quick_css", {}, `${nextLabel} QuickCSS.`);
+    if (next && next.quick_css_enabled && chkLivePreviewEl.checked && isDirty()) {
+      sendLivePreviewNow();
+    }
+  }
+
+  function handleEditorKeydown(event) {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    if (quickCssInputEl.readOnly) {
+      return;
+    }
+    event.preventDefault();
+    const value = quickCssInputEl.value;
+    const start = quickCssInputEl.selectionStart;
+    const end = quickCssInputEl.selectionEnd;
+
+    if (!event.shiftKey) {
+      quickCssInputEl.setRangeText("  ", start, end, "end");
+      onEditorInput();
+      return;
+    }
+
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    let removeCount = 0;
+    if (value.startsWith("  ", lineStart)) {
+      removeCount = 2;
+    } else if (value[lineStart] === " " || value[lineStart] === "\t") {
+      removeCount = 1;
+    }
+    if (removeCount === 0) {
+      return;
+    }
+    quickCssInputEl.setRangeText("", lineStart, lineStart + removeCount, "preserve");
+    const nextStart = Math.max(lineStart, start - removeCount);
+    const nextEnd = Math.max(lineStart, end - removeCount);
+    quickCssInputEl.setSelectionRange(nextStart, nextEnd);
+    onEditorInput();
+  }
+
+  function selectTab(tab) {
+    const nextTab = tab === "quickcss" ? "quickcss" : "themes";
+    activeTab = nextTab;
+    const isThemes = nextTab === "themes";
+
+    tabThemesEl.setAttribute("aria-selected", String(isThemes));
+    tabQuickCssEl.setAttribute("aria-selected", String(!isThemes));
+    viewThemesEl.hidden = !isThemes;
+    viewQuickCssEl.hidden = isThemes;
+
+    if (!isThemes) {
+      window.requestAnimationFrame(() => {
+        syncEditorScroll();
+        quickCssInputEl.focus();
+      });
+    }
+  }
+
+  window.__KMUSIC_SELECT_TAB__ = selectTab;
+
   async function refreshState() {
     try {
-      const next = await invoke("kmusic_themes_get_state");
-      if (next && Array.isArray(next.themes)) {
-        panelState = next;
+      const [themesNext, quickNext] = await Promise.all([
+        invoke("kmusic_themes_get_state"),
+        invoke("kmusic_quick_css_get"),
+      ]);
+      if (themesNext && Array.isArray(themesNext.themes)) {
+        panelState = themesNext;
         render();
-        setStatus("Ready — changes apply live to YouTube Music.");
       }
+      if (quickNext) {
+        applyQuickCssDiskState(quickNext);
+      }
+      setStatus("Ready — changes apply live to YouTube Music.");
     } catch (err) {
       setStatus(`Failed to load themes: ${err && err.message ? err.message : String(err)}`);
     }
   }
 
   window.__KMUSIC_REFRESH_THEMES__ = refreshState;
+
+  tabThemesEl.addEventListener("click", () => selectTab("themes"));
+  tabQuickCssEl.addEventListener("click", () => selectTab("quickcss"));
 
   searchInputEl.addEventListener("input", render);
   searchInputEl.addEventListener("keydown", (event) => {
@@ -336,13 +955,11 @@
     }
   });
 
-  quickCssToggleEl.addEventListener("click", () => {
-    const nextState = panelState.quick_css_enabled ? "Disabled" : "Enabled";
-    runAction("kmusic_themes_toggle_quick_css", {}, `${nextState} QuickCSS.`);
-  });
+  quickCssToggleEl.addEventListener("click", toggleQuickCssEnabled);
+  editorQuickCssToggleEl.addEventListener("click", toggleQuickCssEnabled);
 
   btnReloadEl.addEventListener("click", () => {
-    runAction("kmusic_themes_reload", {}, "Reloaded themes from disk.");
+    runAction("kmusic_themes_reload", {}, "Reloaded themes from disk.").then(() => refreshState());
   });
 
   btnOpenFolderEl.addEventListener("click", () => {
@@ -351,11 +968,59 @@
     });
   });
 
-  btnEditQuickCssEl.addEventListener("click", () => {
+  btnEditQuickCssEl.addEventListener("click", () => selectTab("quickcss"));
+
+  btnQuickExternalEl.addEventListener("click", () => {
     invoke("kmusic_themes_open_quick_css").catch((err) => {
       setStatus(`Could not open quick.css: ${err && err.message ? err.message : String(err)}`);
     });
   });
+
+  btnQuickSaveEl.addEventListener("click", saveQuickCss);
+  btnQuickRevertEl.addEventListener("click", revertQuickCss);
+
+  btnQuickReloadDiskEl.addEventListener("click", () => {
+    savedQuickCss = latestDiskQuickCss;
+    externalChangePending = false;
+    loadEditorBuffer(latestDiskQuickCss);
+    runAction("kmusic_themes_reload", {}, "Loaded quick.css from disk.");
+  });
+
+  chkLivePreviewEl.addEventListener("change", () => {
+    if (chkLivePreviewEl.checked) {
+      sendLivePreviewNow();
+    } else if (isDirty()) {
+      runAction("kmusic_themes_reload", {}, "Live preview paused (reverted to saved quick.css).");
+    }
+  });
+
+  quickCssInputEl.addEventListener("input", onEditorInput);
+  quickCssInputEl.addEventListener("scroll", syncEditorScroll);
+  quickCssInputEl.addEventListener("keydown", handleEditorKeydown);
+  quickCssInputEl.addEventListener("click", updateCursor);
+  quickCssInputEl.addEventListener("keyup", updateCursor);
+  quickCssInputEl.addEventListener("select", updateCursor);
+
+  window.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey || event.metaKey || typeof event.key !== "string") {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (!event.shiftKey && key === "s" && activeTab === "quickcss") {
+      event.preventDefault();
+      saveQuickCss();
+    } else if (event.shiftKey && key === "t") {
+      event.preventDefault();
+      selectTab("themes");
+    } else if (event.shiftKey && key === "q") {
+      event.preventDefault();
+      selectTab("quickcss");
+    }
+  });
+
+  if (window.__KMUSIC_INITIAL_TAB__ === "quickcss") {
+    selectTab("quickcss");
+  }
 
   refreshState();
 })();

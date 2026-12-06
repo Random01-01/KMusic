@@ -47,6 +47,15 @@ pub struct ThemesPanelState {
     pub max_css_bytes: usize,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct QuickCssState {
+    pub content: String,
+    pub size_bytes: u64,
+    pub oversized: bool,
+    pub max_css_bytes: usize,
+    pub enabled: bool,
+}
+
 pub fn themes_dir(config_dir: &Path) -> PathBuf {
     config_dir.join(THEMES_DIR_NAME)
 }
@@ -239,6 +248,42 @@ pub fn panel_state(config_dir: &Path, cfg: &AppConfig) -> ThemesPanelState {
     }
 }
 
+pub fn validate_quick_css(content: &str) -> Result<(), String> {
+    if content.len() > MAX_CSS_BYTES {
+        return Err(format!("QuickCSS exceeds the {} KiB limit", MAX_CSS_BYTES / 1024));
+    }
+    if content.contains('\0') {
+        return Err("QuickCSS cannot contain NUL characters".into());
+    }
+    Ok(())
+}
+
+pub fn read_quick_css(config_dir: &Path, cfg: &AppConfig) -> QuickCssState {
+    ensure_seeded(config_dir);
+    let path = quick_css_path(config_dir);
+    let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let oversized = size_bytes > MAX_CSS_BYTES as u64;
+    let content =
+        if oversized { String::new() } else { fs::read_to_string(&path).unwrap_or_default() };
+    QuickCssState {
+        content,
+        size_bytes,
+        oversized,
+        max_css_bytes: MAX_CSS_BYTES,
+        enabled: cfg.quick_css_enabled,
+    }
+}
+
+pub fn write_quick_css(config_dir: &Path, content: &str) -> Result<u64, String> {
+    validate_quick_css(content)?;
+    fs::create_dir_all(config_dir).map_err(|e| e.to_string())?;
+    let target = quick_css_path(config_dir);
+    let tmp = config_dir.join(format!("{QUICK_CSS_NAME}.tmp"));
+    fs::write(&tmp, content).map_err(|e| e.to_string())?;
+    fs::rename(tmp, target).map_err(|e| e.to_string())?;
+    Ok(content.len() as u64)
+}
+
 fn read_css_bounded(path: &Path) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_CSS_BYTES as u64 {
@@ -249,6 +294,14 @@ fn read_css_bounded(path: &Path) -> Option<String> {
 }
 
 pub fn build_css_bundle(config_dir: &Path, cfg: &AppConfig) -> String {
+    build_css_bundle_with_quick_css(config_dir, cfg, None)
+}
+
+pub fn build_css_bundle_with_quick_css(
+    config_dir: &Path,
+    cfg: &AppConfig,
+    quick_override: Option<&str>,
+) -> String {
     let tdir = themes_dir(config_dir);
     let mut out = String::new();
 
@@ -264,7 +317,11 @@ pub fn build_css_bundle(config_dir: &Path, cfg: &AppConfig) -> String {
     }
 
     if cfg.quick_css_enabled {
-        if let Some(quick) = read_css_bounded(&quick_css_path(config_dir)) {
+        let quick = match quick_override {
+            Some(css) => validate_quick_css(css).ok().map(str::to_string),
+            None => read_css_bounded(&quick_css_path(config_dir)),
+        };
+        if let Some(quick) = quick {
             out.push_str("/* quick.css */\n");
             out.push_str(&quick);
             out.push('\n');
@@ -294,6 +351,15 @@ pub fn reload_and_apply(app: &AppHandle) {
     let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
     let css = build_css_bundle(&state.config_dir, &cfg);
     apply_to_webview(app, &css);
+}
+
+pub fn apply_quick_css_preview(app: &AppHandle, preview_css: &str) -> Result<(), String> {
+    validate_quick_css(preview_css)?;
+    let state = app.try_state::<AppState>().ok_or_else(|| "app state unavailable".to_string())?;
+    let cfg = state.config.lock().map(|g| g.clone()).unwrap_or_default();
+    let css = build_css_bundle_with_quick_css(&state.config_dir, &cfg, Some(preview_css));
+    apply_to_webview(app, &css);
+    Ok(())
 }
 
 pub fn notify_panel_refresh(app: &AppHandle) {
@@ -416,6 +482,44 @@ mod tests {
             ],
         );
         assert_eq!(normalized, vec!["midnight-amoled.css", "kmusic-clean.css"]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quick_css_read_write_preview_and_validation() {
+        let dir = std::env::temp_dir().join(format!("kmusic_quick_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        let mut cfg = AppConfig::default();
+        let initial = read_quick_css(&dir, &cfg);
+        assert!(initial.enabled);
+        assert!(!initial.oversized);
+        assert!(initial.content.contains("KMusic QuickCSS"));
+
+        let custom = "body { --kmusic-test: 1; }\n";
+        let bytes = write_quick_css(&dir, custom).expect("write quick.css");
+        assert_eq!(bytes, custom.len() as u64);
+        assert_eq!(read_quick_css(&dir, &cfg).content, custom);
+
+        let preview = "ytmusic-app { opacity: 0.99; }";
+        let with_preview = build_css_bundle_with_quick_css(&dir, &cfg, Some(preview));
+        assert!(with_preview.contains(preview));
+        assert!(!with_preview.contains("--kmusic-test"));
+
+        cfg.quick_css_enabled = false;
+        let disabled_bundle = build_css_bundle_with_quick_css(&dir, &cfg, Some(preview));
+        assert!(!disabled_bundle.contains(preview));
+
+        let too_big = "a".repeat(MAX_CSS_BYTES + 1);
+        assert!(validate_quick_css(&too_big).is_err());
+        assert!(write_quick_css(&dir, &too_big).is_err());
+        assert!(validate_quick_css("body { }\0").is_err());
+
+        fs::write(quick_css_path(&dir), &too_big).expect("write oversized quick.css");
+        let oversized_state = read_quick_css(&dir, &cfg);
+        assert!(oversized_state.oversized);
+        assert!(oversized_state.content.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

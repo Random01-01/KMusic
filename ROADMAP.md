@@ -42,9 +42,10 @@
 - [x] **Painel de Temas in-app (`Ctrl+Shift+T` ou janela auxiliar Tauri):**
   - Listar temas de `themes/`, ligar/desligar com um clique, reordenar prioridade (ordem de cascata CSS via `theme_order` em `config.json`, drag-and-drop e botões `↑`/`↓`).
   - Mostrar metadados opcionais do cabeçalho CSS (`/* @name ... @author ... @description ... @version ... */`), igual ao padrão Vencord/BetterDiscord.
-  - *Status:* implementado na Fase 2.1 (aguardando validação do CI; próximo passo após CI verde: testar janela de temas no Windows e iniciar o **Editor de QuickCSS integrado**).
-- [ ] **Editor de QuickCSS integrado:**
-  - Janela leve com destaque de sintaxe e preview ao vivo enquanto digita.
+  - *Status:* implementado na Fase 2.1 (`f398f56`, validação de CI pendente junto à Fase 2.2).
+- [x] **Editor de QuickCSS integrado (`Ctrl+Shift+Q` ou aba QuickCSS no Painel de Temas):**
+  - Editor CSS embutido na janela local `"themes"` com realce de sintaxe O(n), numeração de linhas, `Tab`/`Shift+Tab`, `Ctrl+S`, preview ao vivo com debounce na WebView2 oficial, salvamento atômico (`512 KiB` max) e restauração automática ao fechar sem salvar.
+  - *Status:* implementado na Fase 2.2 (aguardando validação do CI no GitHub Actions; próximo passo: **Presets modulares de remoção de bloat** — Fase 2.3).
 - [ ] **Presets modulares de remoção de bloat:**
   - Toggles independentes (ex.: ocultar Shorts/Samples, ocultar barra de pesquisa expandida, compactar barra lateral, ocultar selos de upgrade).
 

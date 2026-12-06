@@ -83,7 +83,17 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         None::<&str>,
     )?;
-    let mut themes_sub = SubmenuBuilder::new(app, "Themes").item(&open_themes_panel).separator();
+    let open_quick_css_editor = MenuItem::with_id(
+        app,
+        "open_quick_css_editor",
+        "QuickCSS Editor... (Ctrl+Shift+Q)",
+        true,
+        None::<&str>,
+    )?;
+    let mut themes_sub = SubmenuBuilder::new(app, "Themes")
+        .item(&open_themes_panel)
+        .item(&open_quick_css_editor)
+        .separator();
     let entries = themes::list_themes(&config_dir, &cfg);
     if entries.is_empty() {
         let empty = MenuItem::with_id(app, "no_themes", "(No .css themes)", false, None::<&str>)?;
@@ -108,7 +118,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let open_themes =
         MenuItem::with_id(app, "open_themes", "Open Themes Folder", true, None::<&str>)?;
     let open_quick_css =
-        MenuItem::with_id(app, "open_quick_css", "Edit quick.css", true, None::<&str>)?;
+        MenuItem::with_id(app, "open_quick_css", "Open quick.css (External)", true, None::<&str>)?;
     let reload_themes =
         MenuItem::with_id(app, "reload_themes", "Reload Themes", true, None::<&str>)?;
 
@@ -158,6 +168,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "show" => toggle_main(app),
         "quit" => app.exit(0),
         "open_themes_panel" => crate::open_themes_panel(app),
+        "open_quick_css_editor" => crate::open_quick_css_editor(app),
         "open_themes" => {
             if let Some(state) = app.try_state::<AppState>() {
                 let path = themes::themes_dir(&state.config_dir);

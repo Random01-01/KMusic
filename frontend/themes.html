@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost https://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none';"
     />
-    <title>KMusic — Themes</title>
+    <title>KMusic — Themes &amp; QuickCSS</title>
     <link rel="stylesheet" href="themes.css" />
     <script src="themes.js" defer></script>
   </head>
@@ -16,11 +16,11 @@
       <header class="panel-header">
         <div class="header-title-group">
           <div class="title-row">
-            <h1>Themes</h1>
+            <h1>Themes &amp; QuickCSS</h1>
             <span id="active-count" class="count-pill">0 active</span>
           </div>
           <p class="subtitle">
-            CSS-only Vencord-style themes for YouTube Music. Press Ctrl+Shift+T anytime to open.
+            CSS-only Vencord-style themes. Press Ctrl+Shift+T (Themes) or Ctrl+Shift+Q (QuickCSS).
           </p>
         </div>
         <div class="header-actions">
@@ -29,58 +29,162 @@
         </div>
       </header>
 
-      <section class="quick-css-card" aria-label="QuickCSS">
-        <div class="quick-css-info">
-          <div class="quick-css-title-row">
-            <span class="card-title">QuickCSS</span>
-            <code class="file-chip">quick.css</code>
+      <nav class="tab-bar" role="tablist" aria-label="Theme Manager Views">
+        <button
+          id="tab-themes"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="view-themes"
+          class="tab-btn"
+        >
+          Themes
+        </button>
+        <button
+          id="tab-quickcss"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="view-quickcss"
+          class="tab-btn"
+        >
+          <span>QuickCSS</span>
+          <span id="tab-dirty-dot" class="dirty-dot" hidden aria-label="Unsaved changes"></span>
+        </button>
+      </nav>
+
+      <section id="view-themes" class="tab-panel" role="tabpanel" aria-labelledby="tab-themes">
+        <section class="quick-css-card" aria-label="QuickCSS">
+          <div class="quick-css-info">
+            <div class="quick-css-title-row">
+              <span class="card-title">QuickCSS</span>
+              <code class="file-chip">quick.css</code>
+            </div>
+            <p class="card-desc">
+              Personal CSS overrides applied last on top of all enabled themes.
+            </p>
           </div>
-          <p class="card-desc">
-            Personal CSS overrides applied last on top of all enabled themes.
+          <div class="quick-css-actions">
+            <button id="btn-edit-quick-css" type="button" class="btn btn-secondary">
+              Open Editor
+            </button>
+            <button
+              id="quick-css-toggle"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              aria-label="Toggle QuickCSS"
+              class="switch"
+            >
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+        </section>
+
+        <div class="toolbar">
+          <label class="search-wrap" for="search-input">
+            <input
+              id="search-input"
+              type="search"
+              class="search-input"
+              placeholder="Filter themes by name, author, or filename..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <p id="order-hint" class="order-hint">
+            Cascade order: applied top-to-bottom (lower themes override earlier ones).
           </p>
         </div>
-        <div class="quick-css-actions">
-          <button id="btn-edit-quick-css" type="button" class="btn btn-secondary">
-            Edit quick.css
-          </button>
-          <button
-            id="quick-css-toggle"
-            type="button"
-            role="switch"
-            aria-checked="true"
-            aria-label="Toggle QuickCSS"
-            class="switch"
-          >
-            <span class="switch-thumb"></span>
-          </button>
-        </div>
+
+        <main class="list-container">
+          <ul id="theme-list" class="theme-list" aria-label="Installed themes"></ul>
+          <div id="empty-state" class="empty-state" hidden>
+            <p id="empty-title" class="empty-title">No themes found</p>
+            <p id="empty-desc" class="empty-desc">
+              Drop .css files into the themes folder to see them here.
+            </p>
+          </div>
+        </main>
       </section>
 
-      <div class="toolbar">
-        <label class="search-wrap" for="search-input">
-          <input
-            id="search-input"
-            type="search"
-            class="search-input"
-            placeholder="Filter themes by name, author, or filename..."
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </label>
-        <p id="order-hint" class="order-hint">
-          Cascade order: applied top-to-bottom (lower themes override earlier ones).
-        </p>
-      </div>
-
-      <main class="list-container">
-        <ul id="theme-list" class="theme-list" aria-label="Installed themes"></ul>
-        <div id="empty-state" class="empty-state" hidden>
-          <p id="empty-title" class="empty-title">No themes found</p>
-          <p id="empty-desc" class="empty-desc">
-            Drop .css files into the themes folder to see them here.
-          </p>
+      <section
+        id="view-quickcss"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-quickcss"
+        hidden
+      >
+        <div class="editor-toolbar">
+          <div class="editor-toolbar-left">
+            <div class="switch-group">
+              <button
+                id="editor-quick-css-toggle"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="Enable QuickCSS"
+                class="switch"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+              <span class="toolbar-label">Enabled</span>
+            </div>
+            <label class="checkbox-label">
+              <input id="chk-live-preview" type="checkbox" checked />
+              <span>Live preview</span>
+            </label>
+          </div>
+          <div class="editor-toolbar-right">
+            <button id="btn-quick-revert" type="button" class="btn btn-secondary" disabled>
+              Revert
+            </button>
+            <button id="btn-quick-external" type="button" class="btn btn-secondary">
+              Open File
+            </button>
+            <button id="btn-quick-save" type="button" class="btn btn-primary" disabled>
+              Save
+            </button>
+          </div>
         </div>
-      </main>
+
+        <div id="editor-banner" class="editor-banner" hidden>
+          <span id="editor-banner-text"></span>
+          <button
+            id="btn-quick-reload-disk"
+            type="button"
+            class="btn btn-secondary btn-compact"
+            hidden
+          >
+            Load from disk
+          </button>
+        </div>
+
+        <div class="editor-surface">
+          <div id="editor-gutter" class="editor-gutter" aria-hidden="true">1</div>
+          <div class="editor-stage">
+            <pre id="quick-css-highlight" class="editor-highlight" aria-hidden="true"><code id="quick-css-code"></code></pre>
+            <textarea
+              id="quick-css-input"
+              class="editor-textarea"
+              aria-label="QuickCSS editor"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              wrap="off"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="editor-meta">
+          <div class="editor-meta-left">
+            <span id="editor-cursor">Ln 1, Col 1</span>
+            <span id="editor-dirty-pill" class="pill pill-saved">Saved</span>
+            <span class="shortcut-hint">Ctrl+S to save · Tab indents</span>
+          </div>
+          <span id="editor-bytes">0 B / 512.0 KiB</span>
+        </div>
+      </section>
 
       <footer class="panel-footer">
         <span id="status-text" role="status" aria-live="polite">Loading themes...</span>
