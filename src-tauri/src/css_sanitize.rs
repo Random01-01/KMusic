@@ -841,9 +841,6 @@ fn scan_url_function_arg(src: &str, arg_start: usize) -> (usize, String) {
             i += 1;
             continue;
         }
-        if paren_depth == 1 && (b == b';' || b == b'}') {
-            return (i, decoded);
-        }
         if paren_depth == 1 && is_css_whitespace_byte(b) {
             let after_ws = skip_ws_and_comments(bytes, i);
             if after_ws < len && bytes[after_ws] == b')' {
