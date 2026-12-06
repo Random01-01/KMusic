@@ -73,7 +73,7 @@
 
 ---
 
-## Fase 4 — Segurança, Privacidade e Higiene Contínua
+## Fase 4 — Segurança, Privacidade e Higiene Contínua (Concluída)
 
 - [x] **Limpar dados de sessão / Logout completo:** comando no tray para limpar cache/dados da WebView2 quando desejado.
   - Implementado em `src-tauri/src/session.rs` com ação exclusiva do tray (**Clear Session Data / Sign Out...**, zero comandos IPC/capabilities expostos às WebViews), diálogo nativo de confirmação `MessageBoxW` com foco padrão em **No** e guarda contra reentrância (`AtomicBool` + RAII), limpeza completa via `WebviewWindow::clear_all_browsing_data()`, limpeza de estado em memória (Discord RPC em `discord.rs`, cache/CSS adaptativo em `adaptive.rs` e estado de reprodução na barra de tarefas) e recarregamento em `https://music.youtube.com/`.
@@ -82,7 +82,9 @@
   - Implementado em `src-tauri/src/css_sanitize.rs` (scanner/sanitizador lexical CSS O(n) sem novas dependências, resistente a escapes CSS Syntax Level 3 e quebras de linha WHATWG), bloqueando `@import` (HTTP/HTTPS/esquemas inseguros), URLs remotas em `@font-face` (`url()`/`src()`), URLs `http://` ou protocol-relative `//`, esquemas perigosos (`javascript:`, `file:`, `tauri:`, `data:image/svg+xml`, `data:text/html`), strings diretas em `image-set()` e construções legadas (`expression()`, `behavior`, `-moz-binding`), além de emitir alertas (`Warning`) para URLs HTTPS externas fora de `music.youtube.com`.
   - Integrado em `src-tauri/src/themes.rs` (sanitização na montagem de `build_css_bundle_with_quick_css` e relatórios em `ThemeEntry` / `QuickCssState`), `src-tauri/src/lib.rs` (`kmusic_quick_css_preview` com retorno do relatório e `kmusic_quick_css_validate` restritos à janela `"themes"`), `src-tauri/src/tray.rs` (indicador `[!]` no menu quando há bloqueios) e `frontend/themes.*` (badges, lista segura via `textContent` nos cartões de tema e banner em tempo real no editor de QuickCSS).
   - *Status:* implementado na Fase 4.2 (`e366457`) e validado 100% verde em `Checks` (run `47682916083`: `Format check`, `Unit tests` e `Clippy`); próximo passo: **Monitoramento contínuo** (Fase 4.3).
-- [ ] **Monitoramento contínuo:** manter `security-audit.yml` verde e atualizar `tauri` / dependências regularmente.
+- [x] **Monitoramento contínuo:** manter `security-audit.yml` verde e atualizar `tauri` / dependências regularmente.
+  - Implementado com política `cargo-deny` (`deny.toml` v2: bloqueio de `yanked`, crates proibidos como `tauri-plugin-updater`/`libmpv`, allowlist estrita de licenças OSI e fontes `crates.io`), automação semanal via `.github/dependabot.yml` (`cargo` agrupado em `tauri*` + `rust-minor-patch`, e `github-actions`), verificador estático `scripts/check-security-invariants.py` (capabilities, guardas IPC por origem, CSP/XSS no frontend, defaults opt-in e SHA pinning completo nas workflows) e atualização dos hashes SHA das Actions em `.github/workflows/checks.yml`, `security-audit.yml` (com `cargo audit`, `cargo deny`, job `security-invariants` e artefato `kmusic-dependency-inventory`) e `windows-build.yml`.
+  - *Status:* implementado na Fase 4.3 (`8307d32`) e validado 100% verde em `Checks` (run `47684009565`: `JS syntax and security invariants`, `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47684009278`: `security-invariants` e `rust-audit`); **Fase 4 concluída — próximo passo: Fase 5.1 (Scrobbling opt-in)**.
 
 ---
 
