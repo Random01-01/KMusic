@@ -322,7 +322,7 @@ pub fn build_css_bundle_with_quick_css(
 
     if cfg.quick_css_enabled {
         let quick = match quick_override {
-            Some(css) => validate_quick_css(css).ok().map(str::to_string),
+            Some(css) => validate_quick_css(css).is_ok().then(|| css.to_string()),
             None => read_css_bounded(&quick_css_path(config_dir)),
         };
         if let Some(quick) = quick {
