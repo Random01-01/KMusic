@@ -1,4 +1,5 @@
 mod adaptive;
+mod autostart;
 mod config;
 mod discord;
 mod mini_player;
@@ -474,6 +475,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(shortcuts::build_plugin())
+        .plugin(autostart::build_plugin())
         .invoke_handler(tauri::generate_handler![
             kmusic_get_css,
             kmusic_get_adaptive_css,
@@ -504,6 +506,11 @@ pub fn run() {
             let adaptive = AdaptiveHandle::start(app.handle().clone(), cfg.adaptive_colors_enabled);
             let discord = DiscordHandle::start(cfg.discord_rpc_enabled, cfg.discord_app_id.clone());
             let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
+            let autostart_enabled = cfg.autostart_enabled;
+            let start_hidden = autostart::should_start_hidden(
+                autostart::is_autostart_launch(std::env::args()),
+                cfg.minimize_to_tray,
+            );
 
             let watcher = match themes::start_watcher(app.handle().clone(), config_dir.clone()) {
                 Ok(w) => Some(w),
@@ -530,6 +537,7 @@ pub fn run() {
                 .title("KMusic")
                 .inner_size(mini_player::NORMAL_DEFAULT_WIDTH, mini_player::NORMAL_DEFAULT_HEIGHT)
                 .min_inner_size(mini_player::NORMAL_MIN_WIDTH, mini_player::NORMAL_MIN_HEIGHT)
+                .visible(!start_hidden)
                 .initialization_script(BRIDGE_JS)
                 .on_page_load(move |_win, payload| {
                     if matches!(payload.event(), PageLoadEvent::Finished)
@@ -546,6 +554,9 @@ pub fn run() {
 
             app.state::<AppState>().taskbar.attach(app.handle().clone(), &main_window);
             shortcuts::sync_enabled(app.handle(), global_shortcuts_enabled);
+            if let Err(e) = autostart::sync_enabled(app.handle(), autostart_enabled) {
+                tracing::warn!(error = %e, "failed to sync autostart state");
+            }
 
             tray::init(app.handle())?;
             Ok(())

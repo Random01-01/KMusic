@@ -165,6 +165,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         cfg.global_media_shortcuts_enabled,
         None::<&str>,
     )?;
+    let autostart = CheckMenuItem::with_id(
+        app,
+        "autostart",
+        "Start with Windows",
+        true,
+        cfg.autostart_enabled,
+        None::<&str>,
+    )?;
     let minimize_to_tray = CheckMenuItem::with_id(
         app,
         "minimize_to_tray",
@@ -186,6 +194,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &adaptive_colors,
             &discord_rpc,
             &global_shortcuts,
+            &autostart,
             &minimize_to_tray,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -251,6 +260,22 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             });
             if let Some(cfg) = updated {
                 crate::shortcuts::sync_enabled(app, cfg.global_media_shortcuts_enabled);
+            }
+            refresh_menu(app);
+        }
+        "autostart" => {
+            let current = app
+                .try_state::<AppState>()
+                .and_then(|s| s.config.lock().ok().map(|g| g.autostart_enabled))
+                .unwrap_or(false);
+            let next = !current;
+            match crate::autostart::sync_enabled(app, next) {
+                Ok(()) => {
+                    crate::update_config(app, |cfg| cfg.autostart_enabled = next);
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "failed to toggle autostart");
+                }
             }
             refresh_menu(app);
         }
