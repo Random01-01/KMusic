@@ -4,6 +4,7 @@ mod config;
 mod discord;
 mod mini_player;
 mod presets;
+mod session;
 mod shortcuts;
 mod taskbar;
 mod themes;
@@ -24,7 +25,7 @@ use mini_player::MiniPlayerState;
 use taskbar::TaskbarHandle;
 use themes::{QuickCssState, ThemesPanelState};
 
-const YTM_URL: &str = "https://music.youtube.com/";
+pub(crate) const YTM_URL: &str = "https://music.youtube.com/";
 const BRIDGE_JS: &str = include_str!("../assets/bridge.js");
 
 pub struct AppState {

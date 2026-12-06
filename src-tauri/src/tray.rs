@@ -181,6 +181,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         cfg.minimize_to_tray,
         None::<&str>,
     )?;
+    let clear_session = MenuItem::with_id(
+        app,
+        "clear_session",
+        "Clear Session Data / Sign Out...",
+        true,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quit KMusic", true, None::<&str>)?;
 
     Menu::with_items(
@@ -197,6 +204,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &autostart,
             &minimize_to_tray,
             &PredefinedMenuItem::separator(app)?,
+            &clear_session,
+            &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
     )
@@ -207,6 +216,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "show" => toggle_main(app),
         "mini_player" => {
             crate::mini_player::toggle(app);
+        }
+        "clear_session" => {
+            crate::session::request_clear_session(app.clone());
         }
         "quit" => app.exit(0),
         "open_themes_panel" => crate::open_themes_panel(app),

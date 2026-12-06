@@ -25,6 +25,7 @@ pub struct MediaSnapshot {
 enum Msg {
     Snapshot(MediaSnapshot),
     Configure { enabled: bool, app_id: String },
+    Clear,
 }
 
 pub struct DiscordHandle {
@@ -47,6 +48,10 @@ impl DiscordHandle {
 
     pub fn configure(&self, enabled: bool, app_id: String) {
         let _ = self.tx.send(Msg::Configure { enabled, app_id });
+    }
+
+    pub fn clear_media(&self) {
+        let _ = self.tx.send(Msg::Clear);
     }
 }
 
@@ -86,6 +91,16 @@ impl Worker {
         }
         self.last_connect = None;
         self.backoff = CONNECT_RETRY_MIN;
+    }
+
+    fn clear_session(&mut self) {
+        self.latest = None;
+        self.dirty = false;
+        if let Some(mut client) = self.client.take() {
+            if client.clear_activity().is_ok() {
+                self.client = Some(client);
+            }
+        }
     }
 
     fn ensure_connected(&mut self) -> bool {
@@ -213,6 +228,9 @@ fn worker_loop(rx: Receiver<Msg>, enabled: bool, app_id: String) {
                 worker.dirty = true;
                 worker.flush();
             }
+            Ok(Msg::Clear) => {
+                worker.clear_session();
+            }
             Err(RecvTimeoutError::Timeout) => {
                 worker.flush();
             }
@@ -232,4 +250,29 @@ fn truncate(input: &str, max_chars: usize) -> String {
     let mut out: String = trimmed.chars().take(max_chars.saturating_sub(1)).collect();
     out.push('…');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_resets_latest_and_dirty_state() {
+        let mut worker = Worker::new(true, "1234567890".into());
+        worker.latest = Some(MediaSnapshot {
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: Some("Album".into()),
+            artwork_url: None,
+            playing: true,
+            position_secs: 10.0,
+            duration_secs: 180.0,
+        });
+        worker.dirty = true;
+
+        worker.clear_session();
+        assert!(worker.latest.is_none());
+        assert!(!worker.dirty);
+        assert!(worker.is_active());
+    }
 }

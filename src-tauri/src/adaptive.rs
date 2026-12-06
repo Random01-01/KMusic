@@ -91,6 +91,7 @@ enum Msg {
     Artwork(Option<String>),
     SetEnabled(bool),
     Reapply,
+    ClearSession,
 }
 
 pub struct AdaptiveHandle {
@@ -122,6 +123,10 @@ impl AdaptiveHandle {
 
     pub fn reapply(&self) {
         let _ = self.tx.send(Msg::Reapply);
+    }
+
+    pub fn clear_session(&self) {
+        let _ = self.tx.send(Msg::ClearSession);
     }
 
     pub fn current_css(&self) -> String {
@@ -158,6 +163,11 @@ impl PaletteCache {
         }
         self.order.push_back(key.clone());
         self.entries.insert(key, palette);
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
     }
 }
 
@@ -258,6 +268,12 @@ fn apply_msg(state: &mut WorkerState, msg: Msg, reapply: &mut bool) {
             }
         }
         Msg::Reapply => {
+            *reapply = true;
+        }
+        Msg::ClearSession => {
+            state.last_url = None;
+            state.applied_url = None;
+            state.cache.clear();
             *reapply = true;
         }
     }
@@ -711,5 +727,21 @@ mod tests {
         assert!(extract_palette_from_bytes(b"not an image at all").is_err());
         let oversized = vec![0u8; MAX_IMAGE_BYTES + 1];
         assert!(extract_palette_from_bytes(&oversized).is_err());
+    }
+
+    #[test]
+    fn palette_cache_clear_empties_entries_and_order() {
+        let mut cache = PaletteCache::new();
+        let palette = AdaptivePalette {
+            accent: Rgb { r: 255, g: 59, b: 92 },
+            bg_tint: Rgb { r: 40, g: 16, b: 24 },
+        };
+        cache.insert("https://lh3.googleusercontent.com/cover".into(), palette);
+        assert!(cache.get("https://lh3.googleusercontent.com/cover").is_some());
+
+        cache.clear();
+        assert!(cache.get("https://lh3.googleusercontent.com/cover").is_none());
+        assert!(cache.entries.is_empty());
+        assert!(cache.order.is_empty());
     }
 }
