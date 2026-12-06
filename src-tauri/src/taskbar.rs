@@ -273,15 +273,18 @@ mod imp {
         ]
     }
 
+    fn create_taskbar_list() -> windows::core::Result<ITaskbarList3> {
+        // SAFETY: COM apartment initialized on UI thread; TaskbarList is a standard Shell class.
+        unsafe {
+            let tb: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+            tb.HrInit()?;
+            Ok(tb)
+        }
+    }
+
     fn ensure_or_update_buttons(hwnd: HWND, state: &mut SubclassState) {
         if state.taskbar.is_none() {
-            // SAFETY: COM apartment initialized on UI thread; TaskbarList is a standard Shell COM class.
-            let created: windows::core::Result<ITaskbarList3> = unsafe {
-                let tb: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
-                tb.HrInit()?;
-                Ok(tb)
-            };
-            match created {
+            match create_taskbar_list() {
                 Ok(tb) => state.taskbar = Some(tb),
                 Err(e) => {
                     tracing::debug!(error = %e, "ITaskbarList3 initialization deferred");
