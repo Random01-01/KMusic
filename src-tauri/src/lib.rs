@@ -1,5 +1,6 @@
 mod adaptive;
 mod autostart;
+mod chrome;
 mod config;
 mod css_sanitize;
 mod discord;
@@ -20,10 +21,14 @@ use std::sync::Mutex;
 
 use notify::RecommendedWatcher;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 use tauri_plugin_opener::OpenerExt;
 
 use adaptive::AdaptiveHandle;
+use chrome::{ChromePayload, ChromeState};
 use config::AppConfig;
 use css_sanitize::CssValidationReport;
 use discord::{DiscordHandle, MediaSnapshot};
@@ -41,6 +46,7 @@ pub struct AppState {
     pub config_dir: PathBuf,
     pub config: Mutex<AppConfig>,
     pub adaptive: AdaptiveHandle,
+    pub chrome: ChromeState,
     pub discord: DiscordHandle,
     pub scrobbler: ScrobblerHandle,
     pub mini_player: MiniPlayerState,
@@ -275,6 +281,77 @@ fn kmusic_update_media(
     Ok(())
 }
 
+fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    app.get_webview_window("main").ok_or_else(|| "main window unavailable".to_string())
+}
+
+#[tauri::command]
+fn kmusic_get_chrome_state(app: AppHandle, webview: Webview) -> Result<ChromePayload, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    Ok(chrome::current_payload(&app))
+}
+
+#[tauri::command]
+fn kmusic_window_minimize(app: AppHandle, webview: Webview) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    main_window(&app)?.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn kmusic_window_toggle_maximize(app: AppHandle, webview: Webview) -> Result<bool, String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let win = main_window(&app)?;
+    let currently_maximized = win.is_maximized().unwrap_or(false);
+    if currently_maximized {
+        win.unmaximize().map_err(|e| e.to_string())?;
+    } else {
+        win.maximize().map_err(|e| e.to_string())?;
+    }
+    chrome::sync_main_window(&app);
+    Ok(win.is_maximized().unwrap_or(!currently_maximized))
+}
+
+#[tauri::command]
+fn kmusic_window_close(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    let win = main_window(&app)?;
+    let minimize_to_tray = state.config.lock().map(|g| g.minimize_to_tray).unwrap_or(true);
+    if minimize_to_tray {
+        win.hide().map_err(|e| e.to_string())
+    } else {
+        win.close().map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+fn kmusic_window_start_dragging(app: AppHandle, webview: Webview) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    main_window(&app)?.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn kmusic_open_scrobbling_panel(app: AppHandle, webview: Webview) -> Result<(), String> {
+    if !is_ytm_origin(&webview) {
+        return Err("forbidden origin".into());
+    }
+    open_scrobbling_panel(&app);
+    Ok(())
+}
+
 #[tauri::command]
 fn kmusic_open_themes_panel(app: AppHandle, webview: Webview) -> Result<(), String> {
     if !is_ytm_origin(&webview) {
@@ -433,6 +510,22 @@ fn kmusic_themes_toggle_adaptive_colors(
             .ok_or_else(|| "app state unavailable".to_string())?;
 
     state.adaptive.set_enabled(updated.adaptive_colors_enabled);
+    tray::refresh_menu(&app);
+    current_panel_state(&app)
+}
+
+#[tauri::command]
+fn kmusic_themes_toggle_custom_titlebar(
+    app: AppHandle,
+    webview: Webview,
+) -> Result<ThemesPanelState, String> {
+    if !is_themes_window(&webview) {
+        return Err("forbidden origin".into());
+    }
+    update_config(&app, |cfg| cfg.custom_titlebar_enabled = !cfg.custom_titlebar_enabled)
+        .ok_or_else(|| "app state unavailable".to_string())?;
+
+    chrome::sync_main_window(&app);
     tray::refresh_menu(&app);
     current_panel_state(&app)
 }
@@ -835,6 +928,12 @@ pub fn run() {
             kmusic_get_theater_css,
             kmusic_toggle_theater,
             kmusic_toggle_fullscreen,
+            kmusic_get_chrome_state,
+            kmusic_window_minimize,
+            kmusic_window_toggle_maximize,
+            kmusic_window_close,
+            kmusic_window_start_dragging,
+            kmusic_open_scrobbling_panel,
             kmusic_update_media,
             kmusic_open_themes_panel,
             kmusic_open_quick_css_editor,
@@ -843,6 +942,7 @@ pub fn run() {
             kmusic_themes_reorder,
             kmusic_themes_toggle_quick_css,
             kmusic_themes_toggle_adaptive_colors,
+            kmusic_themes_toggle_custom_titlebar,
             kmusic_themes_reload,
             kmusic_profiles_toggle,
             kmusic_profiles_configure,
@@ -878,6 +978,7 @@ pub fn run() {
             );
             let global_shortcuts_enabled = cfg.global_media_shortcuts_enabled;
             let autostart_enabled = cfg.autostart_enabled;
+            let initial_decorations = !cfg.custom_titlebar_enabled;
             let start_hidden = autostart::should_start_hidden(
                 autostart::is_autostart_launch(std::env::args()),
                 cfg.minimize_to_tray,
@@ -895,6 +996,7 @@ pub fn run() {
                 config_dir,
                 config: Mutex::new(cfg),
                 adaptive,
+                chrome: ChromeState::default(),
                 discord,
                 scrobbler,
                 mini_player: MiniPlayerState::default(),
@@ -905,24 +1007,36 @@ pub fn run() {
             });
 
             let ytm_url: tauri::Url = YTM_URL.parse().expect("valid YouTube Music URL");
+            let app_handle_nav = app.handle().clone();
             let app_handle = app.handle().clone();
 
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(ytm_url))
                 .title("KMusic")
                 .inner_size(mini_player::NORMAL_DEFAULT_WIDTH, mini_player::NORMAL_DEFAULT_HEIGHT)
                 .min_inner_size(mini_player::NORMAL_MIN_WIDTH, mini_player::NORMAL_MIN_HEIGHT)
+                .decorations(initial_decorations)
                 .visible(!start_hidden)
                 .initialization_script(BRIDGE_JS)
+                .on_navigation(move |url| {
+                    let on_ytm = is_ytm_url(url);
+                    chrome::on_navigation_origin_changed(&app_handle_nav, on_ytm);
+                    true
+                })
                 .on_page_load(move |_win, payload| {
-                    if matches!(payload.event(), PageLoadEvent::Finished)
-                        && payload.url().host_str() == Some("music.youtube.com")
-                    {
-                        themes::reload_and_apply(&app_handle);
-                        if let Some(state) = app_handle.try_state::<AppState>() {
-                            state.adaptive.reapply();
+                    let on_ytm = is_ytm_url(payload.url());
+                    if matches!(payload.event(), PageLoadEvent::Started) {
+                        chrome::on_navigation_origin_changed(&app_handle, on_ytm);
+                    } else if matches!(payload.event(), PageLoadEvent::Finished) {
+                        chrome::on_navigation_origin_changed(&app_handle, on_ytm);
+                        if on_ytm {
+                            themes::reload_and_apply(&app_handle);
+                            if let Some(state) = app_handle.try_state::<AppState>() {
+                                state.adaptive.reapply();
+                            }
+                            chrome::sync_main_window(&app_handle);
+                            mini_player::reapply(&app_handle);
+                            theater::reapply(&app_handle);
                         }
-                        mini_player::reapply(&app_handle);
-                        theater::reapply(&app_handle);
                     }
                 })
                 .build()?;
@@ -955,6 +1069,9 @@ pub fn run() {
             }
             if let WindowEvent::ThemeChanged(theme) = event {
                 theme_profiles::set_system_theme(window.app_handle(), *theme);
+            }
+            if matches!(event, WindowEvent::Resized(_)) {
+                chrome::on_window_resized(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let minimize = window

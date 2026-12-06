@@ -196,6 +196,7 @@ pub fn exit_if_active(app: &AppHandle) -> bool {
 
     let saved = state.mini_player.exit();
     apply_css_to_main(app, false);
+    crate::chrome::sync_main_window(app);
     let _ = win.set_always_on_top(false);
     let _ = win.set_min_size(Some(LogicalSize::new(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)));
 
@@ -241,6 +242,7 @@ pub fn toggle(app: &AppHandle) -> bool {
     };
 
     state.mini_player.enter(saved);
+    crate::chrome::sync_main_window(app);
 
     let _ = win.show();
     let _ = win.unminimize();

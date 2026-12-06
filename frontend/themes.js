@@ -11,6 +11,7 @@
   const searchInputEl = document.getElementById("search-input");
   const quickCssToggleEl = document.getElementById("quick-css-toggle");
   const adaptiveColorsToggleEl = document.getElementById("adaptive-colors-toggle");
+  const customTitlebarToggleEl = document.getElementById("custom-titlebar-toggle");
   const profilesToggleEl = document.getElementById("profiles-toggle");
   const profilesActivePillEl = document.getElementById("profiles-active-pill");
   const profilesSettingsEl = document.getElementById("profiles-settings");
@@ -90,6 +91,7 @@
     presets: [],
     quick_css_enabled: true,
     adaptive_colors_enabled: false,
+    custom_titlebar_enabled: true,
     max_css_bytes: 512 * 1024,
     profiles: {
       enabled: false,
@@ -269,6 +271,10 @@
     adaptiveColorsToggleEl.setAttribute(
       "aria-checked",
       String(Boolean(panelState.adaptive_colors_enabled)),
+    );
+    customTitlebarToggleEl.setAttribute(
+      "aria-checked",
+      String(panelState.custom_titlebar_enabled !== false),
     );
     renderProfiles();
   }
@@ -1614,6 +1620,13 @@
       ? "Disabled adaptive album art colors."
       : "Enabled adaptive album art colors.";
     runAction("kmusic_themes_toggle_adaptive_colors", {}, label);
+  });
+  customTitlebarToggleEl.addEventListener("click", () => {
+    const label =
+      panelState.custom_titlebar_enabled !== false
+        ? "Switched to native Windows titlebar."
+        : "Enabled integrated Limusic titlebar.";
+    runAction("kmusic_themes_toggle_custom_titlebar", {}, label);
   });
 
   function saveProfileConfiguration() {

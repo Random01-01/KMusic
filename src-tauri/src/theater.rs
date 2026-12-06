@@ -20,12 +20,14 @@ ytmusic-app-layout[player-page-open] #mini-guide-background {
 
 ytmusic-app-layout[player-page-open] ytmusic-player-page {
   position: fixed !important;
-  top: 0 !important;
+  top: var(--kmusic-titlebar-height, 0px) !important;
   left: 0 !important;
   right: 0 !important;
   bottom: var(--ytmusic-player-bar-height, 72px) !important;
   width: 100vw !important;
-  height: calc(100vh - var(--ytmusic-player-bar-height, 72px)) !important;
+  height: calc(
+    100vh - var(--kmusic-titlebar-height, 0px) - var(--ytmusic-player-bar-height, 72px)
+  ) !important;
   margin: 0 !important;
   padding: 0 !important;
   z-index: 2 !important;
@@ -223,6 +225,7 @@ pub fn exit_if_active(app: &AppHandle) -> bool {
     }
     state.theater.set_active(false);
     apply_css_to_main(app, false, false);
+    crate::chrome::sync_main_window(app);
     tray::refresh_menu(app);
     true
 }
@@ -238,6 +241,7 @@ pub fn toggle(app: &AppHandle) -> bool {
     if state.theater.is_active() {
         state.theater.set_active(false);
         apply_css_to_main(app, false, false);
+        crate::chrome::sync_main_window(app);
         tray::refresh_menu(app);
         return false;
     }
@@ -248,6 +252,7 @@ pub fn toggle(app: &AppHandle) -> bool {
 
     state.theater.set_active(true);
     apply_css_to_main(app, true, true);
+    crate::chrome::sync_main_window(app);
     tray::refresh_menu(app);
     true
 }
@@ -260,6 +265,7 @@ pub fn exit_fullscreen_if_active(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         if win.is_fullscreen().unwrap_or(false) {
             let _ = win.set_fullscreen(false);
+            crate::chrome::sync_main_window_with_fullscreen(app, Some(false));
         }
     }
 }
@@ -271,6 +277,7 @@ pub fn toggle_fullscreen(app: &AppHandle) -> bool {
 
     if win.is_fullscreen().unwrap_or(false) {
         let _ = win.set_fullscreen(false);
+        crate::chrome::sync_main_window_with_fullscreen(app, Some(false));
         tray::refresh_menu(app);
         return false;
     }
@@ -279,6 +286,7 @@ pub fn toggle_fullscreen(app: &AppHandle) -> bool {
     let _ = win.show();
     let _ = win.unminimize();
     let _ = win.set_fullscreen(true);
+    crate::chrome::sync_main_window_with_fullscreen(app, Some(true));
     tray::refresh_menu(app);
     true
 }

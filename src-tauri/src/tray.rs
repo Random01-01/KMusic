@@ -106,6 +106,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         fullscreen_active,
         None::<&str>,
     )?;
+    let custom_titlebar = CheckMenuItem::with_id(
+        app,
+        "custom_titlebar",
+        "Integrated Titlebar (Limusic)",
+        true,
+        cfg.custom_titlebar_enabled,
+        None::<&str>,
+    )?;
 
     let open_themes_panel = MenuItem::with_id(
         app,
@@ -258,6 +266,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &mini_player,
             &theater_mode,
             &fullscreen,
+            &custom_titlebar,
             &PredefinedMenuItem::separator(app)?,
             &themes_menu,
             &PredefinedMenuItem::separator(app)?,
@@ -289,6 +298,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         }
         "fullscreen" => {
             crate::theater::toggle_fullscreen(app);
+        }
+        "custom_titlebar" => {
+            crate::chrome::toggle_custom_titlebar(app);
         }
         "clear_session" => {
             crate::session::request_clear_session(app.clone());
