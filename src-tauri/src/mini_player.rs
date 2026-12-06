@@ -51,13 +51,17 @@ ytmusic-player-bar {
   display: grid !important;
   grid-template-columns: 1fr !important;
   grid-template-rows: auto 1fr !important;
+  grid-template-areas: none !important;
   align-content: center !important;
+  column-gap: 0 !important;
+  row-gap: 0 !important;
   padding: 12px 14px 10px !important;
   box-sizing: border-box !important;
   border-top: none !important;
 }
 
 ytmusic-player-bar .middle-controls {
+  grid-column: 1 !important;
   grid-row: 1 !important;
   justify-self: stretch !important;
   width: 100% !important;
@@ -65,6 +69,7 @@ ytmusic-player-bar .middle-controls {
 }
 
 ytmusic-player-bar .left-controls {
+  grid-column: 1 !important;
   grid-row: 2 !important;
   justify-self: center !important;
   width: auto !important;
@@ -78,11 +83,14 @@ ytmusic-player-bar .time-info {
 
 #progress-bar.ytmusic-player-bar {
   position: fixed !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
   top: auto !important;
   width: 100vw !important;
+  max-width: none !important;
   margin: 0 !important;
 }
 "#;
@@ -311,6 +319,13 @@ mod tests {
         assert!(MINI_PLAYER_CSS.contains("ytmusic-player-bar"));
         assert!(MINI_PLAYER_CSS.contains("ytmusic-player-page"));
         assert!(MINI_PLAYER_CSS.contains("visibility: hidden"));
+        assert!(MINI_PLAYER_CSS.contains("grid-column: 1"));
+        assert!(MINI_PLAYER_CSS.contains("grid-template-areas: none"));
+
+        let sanitized = crate::css_sanitize::sanitize_css(MINI_PLAYER_CSS);
+        assert_eq!(sanitized.report.blocked_count, 0);
+        assert_eq!(sanitized.report.warning_count, 0);
+
         // Verify ytmusic-player-page block does not set display: none (keeps <video> mounted)
         let page_start = MINI_PLAYER_CSS.find("ytmusic-player-page").expect("player page rule");
         let page_end = MINI_PLAYER_CSS[page_start..].find('}').expect("closing brace");

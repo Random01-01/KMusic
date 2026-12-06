@@ -707,4 +707,26 @@ mod tests {
             assert!(DEFAULT_LIMUSIC_CSS.contains(marker), "missing marker: {marker}");
         }
     }
+
+    #[test]
+    fn limusic_player_bar_has_three_column_layout_and_responsive_rules() {
+        let sanitized = css_sanitize::sanitize_css(DEFAULT_LIMUSIC_CSS);
+        assert_eq!(sanitized.report.blocked_count, 0);
+        assert_eq!(sanitized.report.warning_count, 0);
+        assert_eq!(sanitized.css, DEFAULT_LIMUSIC_CSS);
+
+        for marker in [
+            "--ytmusic-player-bar-height",
+            "grid-template-columns",
+            "ytmusic-player-bar .middle-controls",
+            "ytmusic-player-bar .left-controls",
+            "ytmusic-player-bar .right-controls",
+            "ytmusic-player-bar #play-pause-button",
+            "#progress-bar.ytmusic-player-bar",
+            "#volume-slider.ytmusic-player-bar",
+            "@media (max-width: 900px)",
+        ] {
+            assert!(DEFAULT_LIMUSIC_CSS.contains(marker), "missing player bar marker: {marker}");
+        }
+    }
 }
