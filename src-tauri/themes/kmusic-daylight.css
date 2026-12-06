@@ -1,12 +1,13 @@
 /*
  * @name KMusic Daylight
  * @author KMusic
- * @version 1.0.0
+ * @version 1.1.0
  * @description Best-effort light palette for daytime listening (default Light theme profile).
  */
 
 :root,
 html[dark] {
+  color-scheme: light !important;
   --kmusic-bg: #f6f6f8;
   --kmusic-surface: #ffffff;
   --kmusic-sidebar: #ffffff;
@@ -53,20 +54,36 @@ ytmusic-player-bar {
   --paper-slider-knob-color: var(--kmusic-accent) !important;
 }
 
+html,
+body,
+ytmusic-app,
+#guide-wrapper,
+#tab-renderer,
+ytmusic-tab-renderer,
+ytmusic-player-queue {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(22, 22, 29, 0.24) transparent !important;
+}
+
+ytmusic-chip-cloud-renderer #chips,
+#scroll-container.ytmusic-carousel {
+  scrollbar-width: none !important;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 8px !important;
+  height: 8px !important;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: transparent !important;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.2) !important;
+  border-radius: 999px !important;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.34);
+  background: rgba(0, 0, 0, 0.34) !important;
 }

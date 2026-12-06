@@ -20,10 +20,21 @@ ytmusic-nav-bar,
   top: var(--kmusic-titlebar-height, 36px) !important;
 }
 
+#nav-bar-divider.ytmusic-app-layout {
+  top: calc(var(--ytmusic-nav-bar-height, 64px) + var(--kmusic-titlebar-height, 36px)) !important;
+}
+
 #guide-wrapper.ytmusic-app-layout,
 tp-yt-app-drawer#guide,
 #mini-guide-background {
   top: var(--kmusic-titlebar-height, 36px) !important;
+  height: calc(100vh - var(--kmusic-titlebar-height, 36px)) !important;
+}
+
+#mini-guide.ytmusic-app-layout,
+ytmusic-app-layout #mini-guide {
+  top: calc(var(--ytmusic-nav-bar-height, 64px) + var(--kmusic-titlebar-height, 36px)) !important;
+  padding-top: 8px !important;
 }
 
 ytmusic-player-page {
@@ -52,6 +63,9 @@ ytmusic-player-page {
   color: var(--kmusic-text, #eef2ff) !important;
   border-bottom: 1px solid var(--kmusic-border, rgba(128, 138, 160, 0.16)) !important;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+  cursor: default !important;
+  pointer-events: auto !important;
+  isolation: isolate !important;
   user-select: none !important;
   -webkit-user-select: none !important;
 }
@@ -65,7 +79,7 @@ ytmusic-player-page {
 }
 
 .kmusic-tb-left {
-  gap: 2px !important;
+  gap: 4px !important;
 }
 
 .kmusic-tb-right {
@@ -94,8 +108,8 @@ ytmusic-player-page {
 .kmusic-tb-group {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 2px !important;
-  padding-right: 4px !important;
+  gap: 4px !important;
+  padding-right: 6px !important;
 }
 
 .kmusic-tb-sep {
@@ -112,8 +126,8 @@ ytmusic-player-page {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 28px !important;
-  height: 26px !important;
+  width: 32px !important;
+  height: 28px !important;
   padding: 0 !important;
   margin: 0 !important;
   border: none !important;
@@ -121,6 +135,7 @@ ytmusic-player-page {
   background: transparent !important;
   color: var(--kmusic-text-muted, #8b97ad) !important;
   cursor: pointer !important;
+  pointer-events: auto !important;
   transition: background-color 120ms ease, color 120ms ease !important;
   flex-shrink: 0 !important;
 }
@@ -141,7 +156,7 @@ ytmusic-player-page {
 }
 
 .kmusic-tb-win-btn {
-  width: 42px !important;
+  width: 46px !important;
   height: var(--kmusic-titlebar-height, 36px) !important;
   border-radius: 0 !important;
   color: var(--kmusic-text, #eef2ff) !important;
@@ -411,7 +426,9 @@ mod tests {
         assert!(CHROME_CSS.contains("--kmusic-titlebar-height: 36px;"));
         assert!(CHROME_CSS.contains("#kmusic-titlebar"));
         assert!(CHROME_CSS.contains("ytmusic-nav-bar"));
+        assert!(CHROME_CSS.contains("#nav-bar-divider.ytmusic-app-layout"));
         assert!(CHROME_CSS.contains("#guide-wrapper.ytmusic-app-layout"));
+        assert!(CHROME_CSS.contains("#mini-guide.ytmusic-app-layout"));
         assert!(CHROME_CSS.contains("ytmusic-player-page"));
         assert!(CHROME_CSS.contains(".kmusic-tb-close:hover"));
     }

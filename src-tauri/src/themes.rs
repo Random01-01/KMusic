@@ -89,11 +89,51 @@ pub fn ensure_seeded(config_dir: &Path) {
         return;
     }
 
-    seed_if_missing(&tdir.join("kmusic-clean.css"), DEFAULT_CLEAN_CSS);
-    seed_if_missing(&tdir.join("kmusic-daylight.css"), DEFAULT_DAYLIGHT_CSS);
-    seed_if_missing(&tdir.join("kmusic-limusic.css"), DEFAULT_LIMUSIC_CSS);
+    seed_or_upgrade_builtin(&tdir.join("kmusic-clean.css"), DEFAULT_CLEAN_CSS);
+    seed_or_upgrade_builtin(&tdir.join("kmusic-daylight.css"), DEFAULT_DAYLIGHT_CSS);
+    seed_or_upgrade_builtin(&tdir.join("kmusic-limusic.css"), DEFAULT_LIMUSIC_CSS);
     seed_if_missing(&tdir.join("midnight-amoled.css"), DEFAULT_AMOLED_CSS);
     seed_if_missing(&quick_css_path(config_dir), DEFAULT_QUICK_CSS);
+}
+
+fn parse_semver_tuple(version: Option<&str>) -> Option<(u32, u32, u32)> {
+    let raw = version?.trim();
+    let mut parts = raw.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn seed_or_upgrade_builtin(path: &Path, bundled_css: &str) {
+    if !path.exists() {
+        seed_if_missing(path, bundled_css);
+        return;
+    }
+
+    let existing_meta = read_metadata_bounded(path);
+    if existing_meta.author.as_deref() != Some("KMusic") {
+        return;
+    }
+
+    let bundled_meta = parse_metadata(bundled_css);
+    let Some(bundled_ver) = parse_semver_tuple(bundled_meta.version.as_deref()) else {
+        return;
+    };
+    let existing_ver = parse_semver_tuple(existing_meta.version.as_deref()).unwrap_or((0, 0, 0));
+    if existing_ver >= bundled_ver {
+        return;
+    }
+    if let Err(e) = fs::write(path, bundled_css) {
+        tracing::warn!(
+            path = %path.display(),
+            error = %e,
+            "failed to upgrade built-in theme"
+        );
+    }
 }
 
 fn seed_if_missing(path: &Path, content: &str) {
@@ -695,13 +735,19 @@ mod tests {
 
         let meta = parse_metadata(DEFAULT_LIMUSIC_CSS);
         assert_eq!(meta.name.as_deref(), Some("KMusic Limusic"));
+        assert_eq!(meta.version.as_deref(), Some("1.1.0"));
         assert!(meta.description.is_some());
 
         for marker in [
+            "color-scheme: dark",
             "--kmusic-bg",
             "--kmusic-sidebar",
             "--kmusic-accent",
             "--kmusic-accent-rgb",
+            ".background-gradient.ytmusic-browse-response",
+            "ytmusic-chip-cloud-renderer #chips",
+            "sign-in-link",
+            "#mini-guide",
             "ytmusic-guide-renderer",
             "ytmusic-responsive-header-renderer",
             "ytmusic-responsive-list-item-renderer",
@@ -717,6 +763,72 @@ mod tests {
         assert_eq!(daylight.report.warning_count, 0);
         assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-sidebar"));
         assert!(DEFAULT_DAYLIGHT_CSS.contains("--kmusic-border"));
+        assert!(DEFAULT_DAYLIGHT_CSS.contains("color-scheme: light"));
+
+        let clean = css_sanitize::sanitize_css(DEFAULT_CLEAN_CSS);
+        assert_eq!(clean.report.blocked_count, 0);
+        assert_eq!(clean.report.warning_count, 0);
+        assert!(DEFAULT_CLEAN_CSS.contains("color-scheme: dark"));
+    }
+
+    #[test]
+    fn upgrades_outdated_builtin_theme_without_touching_custom_edits() {
+        let dir = std::env::temp_dir().join(format!("kmusic_upgrade_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let tdir = themes_dir(&dir);
+        fs::create_dir_all(&tdir).expect("create themes dir");
+
+        let old_limusic = concat!(
+            "/*\n",
+            " * @name KMusic Limusic\n",
+            " * @author KMusic\n",
+            " * @version 1.0.0\n",
+            " */\n",
+            "body {}\n",
+        );
+        let custom_author = concat!(
+            "/*\n",
+            " * @name KMusic Clean\n",
+            " * @author CustomUser\n",
+            " * @version 1.0.0\n",
+            " */\n",
+            "body { color: red; }\n",
+        );
+        let newer_version = concat!(
+            "/*\n",
+            " * @name KMusic Daylight\n",
+            " * @author KMusic\n",
+            " * @version 9.9.0\n",
+            " */\n",
+            "body { color: blue; }\n",
+        );
+        let custom_quick = "/* custom user quickcss */\n";
+
+        fs::write(tdir.join("kmusic-limusic.css"), old_limusic).expect("write old limusic");
+        fs::write(tdir.join("kmusic-clean.css"), custom_author).expect("write custom author");
+        fs::write(tdir.join("kmusic-daylight.css"), newer_version).expect("write newer version");
+        fs::write(quick_css_path(&dir), custom_quick).expect("write custom quickcss");
+
+        ensure_seeded(&dir);
+
+        assert_eq!(
+            fs::read_to_string(tdir.join("kmusic-limusic.css")).expect("read limusic"),
+            DEFAULT_LIMUSIC_CSS
+        );
+        assert_eq!(
+            fs::read_to_string(tdir.join("kmusic-clean.css")).expect("read clean"),
+            custom_author
+        );
+        assert_eq!(
+            fs::read_to_string(tdir.join("kmusic-daylight.css")).expect("read daylight"),
+            newer_version
+        );
+        assert_eq!(
+            fs::read_to_string(quick_css_path(&dir)).expect("read quickcss"),
+            custom_quick
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

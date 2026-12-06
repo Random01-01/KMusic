@@ -73,10 +73,11 @@ def check_capabilities(errors: list[str]) -> None:
             errors.append(f"capabilities/themes.json contains disallowed permission '{perm}'")
 
 
-def check_ipc_origin_guards(errors: list[str]) -> None:
+def collect_ipc_commands(errors: list[str]) -> tuple[list[str], list[str]]:
     src_dir = ROOT / "src-tauri" / "src"
     cmd_marker = "#[tauri::command]"
-    checked_commands = 0
+    ytm_commands: list[str] = []
+    themes_commands: list[str] = []
 
     for rs_path in sorted(src_dir.glob("*.rs")):
         text = rs_path.read_text(encoding="utf-8")
@@ -125,16 +126,55 @@ def check_ipc_origin_guards(errors: list[str]) -> None:
                 break
 
             body = text[body_start : body_end + 1]
-            if "is_ytm_origin(&webview)" not in body and "is_themes_window(&webview)" not in body:
+            has_ytm = "is_ytm_origin(&webview)" in body
+            has_themes = "is_themes_window(&webview)" in body
+            if not has_ytm and not has_themes:
                 errors.append(
                     f"{rs_path.name}: #[tauri::command] '{fn_name}' missing origin guard "
                     "(is_ytm_origin(&webview) or is_themes_window(&webview))"
                 )
-            checked_commands += 1
+            if has_ytm:
+                ytm_commands.append(fn_name)
+            if has_themes:
+                themes_commands.append(fn_name)
             pos = body_end + 1
 
-    if checked_commands == 0:
+    if not ytm_commands and not themes_commands:
         errors.append("Expected at least one #[tauri::command] in src-tauri/src/*.rs")
+
+    return ytm_commands, themes_commands
+
+
+def check_app_manifest_acl_alignment(
+    errors: list[str], ytm_commands: list[str], themes_commands: list[str]
+) -> None:
+    build_rs = read_text("src-tauri/build.rs")
+    manifest_cmds = set(re.findall(r'"([A-Za-z0-9_]+)"', build_rs))
+    if "AppManifest::new()" not in build_rs:
+        errors.append("src-tauri/build.rs must configure AppManifest::new().commands(&[...])")
+
+    default_cap = json.loads(read_text("src-tauri/capabilities/default.json"))
+    themes_cap = json.loads(read_text("src-tauri/capabilities/themes.json"))
+    default_perms = {p for p in default_cap.get("permissions", []) if isinstance(p, str)}
+    themes_perms = {p for p in themes_cap.get("permissions", []) if isinstance(p, str)}
+
+    for cmd in ytm_commands:
+        if cmd not in manifest_cmds:
+            errors.append(f"src-tauri/build.rs AppManifest missing command '{cmd}'")
+        perm = f"allow-{cmd.replace('_', '-')}"
+        if perm not in default_perms:
+            errors.append(f"capabilities/default.json missing permission '{perm}'")
+        if perm in themes_perms:
+            errors.append(f"capabilities/themes.json must not include main command '{perm}'")
+
+    for cmd in themes_commands:
+        if cmd not in manifest_cmds:
+            errors.append(f"src-tauri/build.rs AppManifest missing command '{cmd}'")
+        perm = f"allow-{cmd.replace('_', '-')}"
+        if perm not in themes_perms:
+            errors.append(f"capabilities/themes.json missing permission '{perm}'")
+        if perm in default_perms:
+            errors.append(f"capabilities/default.json must not include themes command '{perm}'")
 
 
 def check_frontend_xss_and_csp(errors: list[str]) -> None:
@@ -198,7 +238,8 @@ def main() -> int:
     errors: list[str] = []
     check_no_updater_or_forbidden_crates(errors)
     check_capabilities(errors)
-    check_ipc_origin_guards(errors)
+    ytm_commands, themes_commands = collect_ipc_commands(errors)
+    check_app_manifest_acl_alignment(errors, ytm_commands, themes_commands)
     check_frontend_xss_and_csp(errors)
     check_opt_in_defaults(errors)
     check_workflow_sha_pinning(errors)

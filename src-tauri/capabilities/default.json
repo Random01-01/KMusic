@@ -6,5 +6,23 @@
   "remote": {
     "urls": ["https://music.youtube.com/*"]
   },
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-kmusic-get-css",
+    "allow-kmusic-get-adaptive-css",
+    "allow-kmusic-get-mini-player-css",
+    "allow-kmusic-toggle-mini-player",
+    "allow-kmusic-get-theater-css",
+    "allow-kmusic-toggle-theater",
+    "allow-kmusic-toggle-fullscreen",
+    "allow-kmusic-get-chrome-state",
+    "allow-kmusic-window-minimize",
+    "allow-kmusic-window-toggle-maximize",
+    "allow-kmusic-window-close",
+    "allow-kmusic-window-start-dragging",
+    "allow-kmusic-open-scrobbling-panel",
+    "allow-kmusic-update-media",
+    "allow-kmusic-open-themes-panel",
+    "allow-kmusic-open-quick-css-editor"
+  ]
 }

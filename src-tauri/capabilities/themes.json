@@ -3,5 +3,32 @@
   "identifier": "themes-panel",
   "description": "Permissions scoped strictly to KMusic's local Themes Manager window",
   "windows": ["themes"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-kmusic-themes-get-state",
+    "allow-kmusic-themes-toggle",
+    "allow-kmusic-themes-reorder",
+    "allow-kmusic-themes-toggle-quick-css",
+    "allow-kmusic-themes-toggle-adaptive-colors",
+    "allow-kmusic-themes-toggle-custom-titlebar",
+    "allow-kmusic-themes-reload",
+    "allow-kmusic-profiles-toggle",
+    "allow-kmusic-profiles-configure",
+    "allow-kmusic-profiles-toggle-theme",
+    "allow-kmusic-presets-toggle",
+    "allow-kmusic-presets-reset",
+    "allow-kmusic-themes-open-folder",
+    "allow-kmusic-themes-open-quick-css",
+    "allow-kmusic-quick-css-get",
+    "allow-kmusic-quick-css-preview",
+    "allow-kmusic-quick-css-validate",
+    "allow-kmusic-quick-css-save",
+    "allow-kmusic-scrobbler-get-status",
+    "allow-kmusic-scrobbler-toggle",
+    "allow-kmusic-scrobbler-save-listenbrainz",
+    "allow-kmusic-scrobbler-save-lastfm",
+    "allow-kmusic-scrobbler-lastfm-start-auth",
+    "allow-kmusic-scrobbler-lastfm-complete-auth",
+    "allow-kmusic-scrobbler-clear-credentials"
+  ]
 }

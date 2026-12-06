@@ -724,7 +724,7 @@
     try {
       const internals = window.__TAURI_INTERNALS__;
       if (internals && typeof internals.invoke === "function") {
-        return internals.invoke(cmd, args || {});
+        return Promise.resolve(internals.invoke(cmd, args || {})).catch(() => null);
       }
     } catch (_) {
       // Ignore if IPC is unavailable

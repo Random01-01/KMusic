@@ -1014,6 +1014,7 @@ pub fn run() {
                 .title("KMusic")
                 .inner_size(mini_player::NORMAL_DEFAULT_WIDTH, mini_player::NORMAL_DEFAULT_HEIGHT)
                 .min_inner_size(mini_player::NORMAL_MIN_WIDTH, mini_player::NORMAL_MIN_HEIGHT)
+                .resizable(true)
                 .decorations(initial_decorations)
                 .visible(!start_hidden)
                 .initialization_script(BRIDGE_JS)

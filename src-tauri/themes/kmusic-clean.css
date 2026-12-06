@@ -1,7 +1,7 @@
 /*
  * @name KMusic Clean
  * @author KMusic
- * @version 1.0.0
+ * @version 1.1.0
  * @description Clean dark surface, subtle glass player bar, and bloat removal for YouTube Music.
  */
 
@@ -16,6 +16,7 @@ ytmusic-pivot-bar-item-renderer[tab-id="SPunlimited"] {
 
 /* Softer dark background palette */
 :root {
+  color-scheme: dark !important;
   --kmusic-bg: #0e0e12;
   --kmusic-surface: #16161d;
   --kmusic-bar: rgba(20, 20, 26, 0.88);
@@ -43,20 +44,36 @@ ytmusic-player-bar {
 }
 
 /* Subtle dark scrollbars */
+html,
+body,
+ytmusic-app,
+#guide-wrapper,
+#tab-renderer,
+ytmusic-tab-renderer,
+ytmusic-player-queue {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent !important;
+}
+
+ytmusic-chip-cloud-renderer #chips,
+#scroll-container.ytmusic-carousel {
+  scrollbar-width: none !important;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 8px !important;
+  height: 8px !important;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: transparent !important;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px !important;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.28) !important;
 }

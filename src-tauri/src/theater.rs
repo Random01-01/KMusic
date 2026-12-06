@@ -111,7 +111,7 @@ ytmusic-app-layout[player-page-open]
   ytmusic-player-page
   ytmusic-tab-renderer
   yt-formatted-string.non-expandable.description {
-  font-size: clamp(1.25rem, 2.05vw, 2rem) !important;
+  font-size: clamp(20px, 2.05vw, 32px) !important;
   line-height: 1.65 !important;
   font-weight: 500 !important;
   letter-spacing: -0.01em !important;
@@ -125,12 +125,12 @@ ytmusic-app-layout[player-page-open]
   ytmusic-description-shelf-renderer
   .footer.ytmusic-description-shelf-renderer {
   margin-top: 28px !important;
-  font-size: 0.85rem !important;
+  font-size: 13px !important;
   opacity: 0.52 !important;
 }
 
 ytmusic-app-layout[player-page-open] ytmusic-player-page ytmusic-message-renderer {
-  font-size: 1.1rem !important;
+  font-size: 17px !important;
   opacity: 0.72 !important;
 }
 
@@ -161,7 +161,7 @@ ytmusic-app-layout[player-page-open] ytmusic-player-bar {
     ytmusic-player-page
     ytmusic-tab-renderer
     yt-formatted-string.non-expandable.description {
-    font-size: clamp(1.1rem, 3.6vw, 1.45rem) !important;
+    font-size: clamp(18px, 3.6vw, 24px) !important;
     max-width: 100% !important;
   }
 }
