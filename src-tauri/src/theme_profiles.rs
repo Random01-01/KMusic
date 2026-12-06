@@ -260,10 +260,12 @@ mod tests {
 
     #[test]
     fn effective_config_and_active_list_keep_manual_list_intact() {
-        let mut cfg = AppConfig::default();
-        cfg.enabled_themes = vec!["custom.css".into()];
-        cfg.light_profile_themes = vec!["kmusic-daylight.css".into()];
-        cfg.dark_profile_themes = vec!["kmusic-clean.css".into(), "midnight-amoled.css".into()];
+        let mut cfg = AppConfig {
+            enabled_themes: vec!["custom.css".into()],
+            light_profile_themes: vec!["kmusic-daylight.css".into()],
+            dark_profile_themes: vec!["kmusic-clean.css".into(), "midnight-amoled.css".into()],
+            ..AppConfig::default()
+        };
 
         let none_eff = effective_config(&cfg, None);
         assert_eq!(none_eff.enabled_themes, vec!["custom.css"]);
