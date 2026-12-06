@@ -60,8 +60,10 @@
   - *Status:* implementado na Fase 3.1 (`26a33f0`) e validado 100% verde em `Checks` (`17cc549`, run `47667955821`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (`26a33f0`, run `47667575402`).
 - [x] **Atalhos globais de mídia:** play/pause, próxima, anterior via `tauri-plugin-global-shortcut` (opt-in).
   - Implementado em `src-tauri/src/shortcuts.rs` (`MediaTrackPrevious`, `MediaPlayPause`, `MediaTrackNext`) com flag opt-in `global_media_shortcuts_enabled: false` por padrão em `config.json`, toggle **Global Media Shortcuts** no tray (`src-tauri/src/tray.rs`) e zero capabilities expostas para WebViews.
-  - *Status:* implementado na Fase 3.2 (`74ecb24`) e validado 100% verde em `Checks` (run `47668876250`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47668876280`); próximo passo: **Cores adaptativas pela capa da música** (Fase 3.3).
-- [ ] **Cores adaptativas pela capa da música:** extrair paleta dominante da capa atual e injetar variáveis CSS (`--kmusic-accent`, `--kmusic-bg-tint`) na página.
+  - *Status:* implementado na Fase 3.2 (`74ecb24`) e validado 100% verde em `Checks` (run `47668876250`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47668876280`).
+- [x] **Cores adaptativas pela capa da música:** extrair paleta dominante da capa atual e injetar variáveis CSS (`--kmusic-accent`, `--kmusic-bg-tint`) na página.
+  - Implementado em `src-tauri/src/adaptive.rs` (`reqwest` blocking sem cookies + `native-tls` + `image` pure-Rust para JPEG/PNG/WebP), opt-in (`adaptive_colors_enabled: false` por padrão em `config.json`), com validação estrita de URL HTTPS contra allowlist de CDNs oficiais do YouTube/Google, resolução DNS validada contra IPs privados/reservados (prevenção de SSRF + pinning via `resolve_to_addrs`), redirecionamentos desabilitados, limites de bytes/dimensões (`2 MiB`, `2048×2048`, `16 MiB` alloc) e injeção segura via `textContent` em `#kmusic-adaptive`, com toggles no tray e no Painel de Temas.
+  - *Status:* implementado na Fase 3.3 (`c624fa0`) e validado 100% verde em `Checks` (run `47670738806`: `Format check`, `Unit tests` e `Clippy`) e `Security audit` (run `47670071219`); próximo passo: **Modo Mini-Player (*Always-on-Top*)** (Fase 3.4).
 - [ ] **Modo Mini-Player (*Always-on-Top*):** atalho para encolher a janela para um player compacto flutuante.
 - [ ] **Iniciar com o Windows (opt-in):** integração segura via `tauri-plugin-autostart`.
 
