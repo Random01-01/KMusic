@@ -147,8 +147,8 @@ impl PaletteCache {
     }
 
     fn insert(&mut self, key: String, palette: AdaptivePalette) {
-        if self.entries.contains_key(&key) {
-            self.entries.insert(key, palette);
+        if let Some(slot) = self.entries.get_mut(&key) {
+            *slot = palette;
             return;
         }
         if self.order.len() >= PALETTE_CACHE_CAPACITY {
@@ -497,13 +497,9 @@ pub fn extract_palette_from_rgb_pixels(
         };
         let (_h, s, l) = rgb_to_hsl(avg);
 
-        if best_overall.is_none_or(|(best_c, _)| bucket.count > best_c) {
-            best_overall = Some((bucket.count, avg));
-        }
-        if (0.08..=0.92).contains(&l)
-            && best_balanced.is_none_or(|(best_c, _)| bucket.count > best_c)
-        {
-            best_balanced = Some((bucket.count, avg));
+        update_best(&mut best_overall, bucket.count, avg);
+        if (0.08..=0.92).contains(&l) {
+            update_best(&mut best_balanced, bucket.count, avg);
         }
 
         if (0.12..=0.90).contains(&l) && s >= 0.15 {
@@ -511,9 +507,7 @@ pub fn extract_palette_from_rgb_pixels(
             let sat_weight = 0.25 + s * 1.4;
             let lum_weight = (1.0 - (l - 0.55).abs() * 1.1).max(0.2);
             let score = pop * sat_weight * lum_weight;
-            if best_vibrant.is_none_or(|(best_s, _)| score > best_s) {
-                best_vibrant = Some((score, avg));
-            }
+            update_best(&mut best_vibrant, score, avg);
         }
     }
 
@@ -523,6 +517,16 @@ pub fn extract_palette_from_rgb_pixels(
         .or_else(|| best_overall.map(|(_, rgb)| rgb))?;
 
     Some(build_dark_ui_palette(seed))
+}
+
+fn update_best<T: PartialOrd>(slot: &mut Option<(T, Rgb)>, cand: T, avg: Rgb) {
+    let replace = match slot {
+        None => true,
+        Some((best, _)) => cand > *best,
+    };
+    if replace {
+        *slot = Some((cand, avg));
+    }
 }
 
 fn build_dark_ui_palette(seed: Rgb) -> AdaptivePalette {
