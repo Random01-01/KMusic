@@ -1,6 +1,6 @@
 fn main() {
-    let attributes = tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    let attributes =
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "kmusic_get_css",
             "kmusic_get_adaptive_css",
             "kmusic_get_mini_player_css",
@@ -42,7 +42,6 @@ fn main() {
             "kmusic_scrobbler_lastfm_start_auth",
             "kmusic_scrobbler_lastfm_complete_auth",
             "kmusic_scrobbler_clear_credentials",
-        ]),
-    );
+        ]));
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

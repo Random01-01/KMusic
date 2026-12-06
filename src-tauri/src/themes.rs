@@ -823,10 +823,7 @@ mod tests {
             fs::read_to_string(tdir.join("kmusic-daylight.css")).expect("read daylight"),
             newer_version
         );
-        assert_eq!(
-            fs::read_to_string(quick_css_path(&dir)).expect("read quickcss"),
-            custom_quick
-        );
+        assert_eq!(fs::read_to_string(quick_css_path(&dir)).expect("read quickcss"), custom_quick);
 
         let _ = fs::remove_dir_all(&dir);
     }
